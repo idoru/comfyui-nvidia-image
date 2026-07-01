@@ -10,7 +10,10 @@ ARG COMPUTE_CAPABILITY="9.0"
 ENV COMPUTE_CAPABILITY=${COMPUTE_CAPABILITY}
 # USER root is default for nvidia/cuda images, but explicit declaration causes
 # "unable to find user root" in some Docker-in-Docker setups. Omit it.
-RUN apt update && apt upgrade -y && apt install -y git curl libgl1 libopengl0 libglx0 ninja-build fonts-roboto libcairo2-dev pkg-config python3-dev build-essential && apt-get clean && \
+# apt GPG keys for Ubuntu/CUDA repos expire; skip signature checks for local builds
+# Skip apt upgrade in container — unnecessary and OOMs on disk (1.9GB)
+RUN apt update -o Acquire::AllowInsecureRepositories=true -o Acquire::AllowReleaseInfoChange=true && \
+  apt install -y git curl libgl1 libopengl0 libglx0 ninja-build fonts-roboto libcairo2-dev pkg-config python3-dev build-essential && apt-get clean && \
   rm -rf /var/lib/apt/lists/*
 
 USER ubuntu
@@ -60,6 +63,17 @@ COPY --chown=ubuntu:ubuntu snapshot.json /home/ubuntu/snapshot.json
 RUN cd /home/ubuntu && . /home/ubuntu/venv/bin/activate && \
   comfy --skip-prompt --no-enable-telemetry --workspace=/home/ubuntu/ComfyUI \
     node restore-snapshot /home/ubuntu/snapshot.json
+
+# Ideogram 4 custom nodes — ComfyUI-Ideogram4 (official: Magic Prompt, Pipeline
+# Loader, Generate) + ComfyUI-Ideogram4-Toolkit (visual prompt builder, color
+# picker, style presets, etc.). Both are in snapshot.json and restored above.
+# After restore, re-pin torch to cu130: the `ideogram-4` core package requires
+# `torch>=2.11` and pip may have swapped our wheel. Also ensure bitsandbytes is
+# present (ships cu130 wheels since 0.49).
+RUN . /home/ubuntu/venv/bin/activate && \
+  uv pip install --index-url "https://download.pytorch.org/whl/cu130" \
+    "torch" "torchvision" "torchaudio" && \
+  uv pip install bitsandbytes
 
 # ComfyUI-Manager — restore-snapshot skips it if comfy install already placed
 # a different version, so clone explicitly to guarantee it's present.

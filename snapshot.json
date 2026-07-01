@@ -208,6 +208,14 @@
     "https://github.com/ltdrdata/ComfyUI-Manager.git": {
       "hash": "8ff2ba8ffe1b1f513932185c54cc50857c33f5ce",
       "disabled": false
+    },
+    "https://github.com/ideogram-oss/ComfyUI-Ideogram4.git": {
+      "hash": "c05545d71e61b7ce47534a972eaeefd958a3719f",
+      "disabled": false
+    },
+    "https://github.com/benjiyaya/ComfyUI-Ideogram4-Toolkit.git": {
+      "hash": "c014855a11eb9eeeecd180417b4338636adcb800",
+      "disabled": false
     }
   },
   "cnr_custom_nodes": {},
