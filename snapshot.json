@@ -5,6 +5,10 @@
       "hash": "088128b224242e110d3906c6750e9a3a348a659b",
       "disabled": false
     },
+    "https://github.com/xmarre/ComfyUI-Sol-H3.git": {
+      "hash": "fe6a96183a84a1b91a16fa042ff1f3ad3e9dd62a",
+      "disabled": false
+    },
     "https://github.com/crystian/comfyui-crystools.git": {
       "hash": "2f18256c5b5063937106f29a8e0a7db3ae3869b7",
       "disabled": false
@@ -13,12 +17,20 @@
       "hash": "6ea2651e7df66d7585f6ffee804b20e92fb38b8a",
       "disabled": false
     },
+    "https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash.git": {
+      "hash": "20a22ab2b075f3c948eb5dba62637ff89fc0f363",
+      "disabled": false
+    },
+    "https://github.com/Lakonik/ComfyUI-piFlow.git": {
+      "hash": "f259c78d494b16536626617104383ec0d88c0960",
+      "disabled": false
+    },
     "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git": {
-      "hash": "4ee72c065db22c9d96c2427954dc69e7b908444b",
+      "hash": "4d907bee61e92c2e65af3bd6383a4e4d356126d1",
       "disabled": false
     },
     "https://github.com/da2el-ai/D2-nodes-ComfyUI.git": {
-      "hash": "9479b2b5b9e37c31ee844a92d2e2011387b1c1ad",
+      "hash": "0d967672ef72fcc92fe8d915fd4f20c448134aa3",
       "disabled": false
     },
     "https://github.com/ltdrdata/ComfyUI-Impact-Pack.git": {
@@ -38,7 +50,7 @@
       "disabled": false
     },
     "https://github.com/melMass/comfy_mtb.git": {
-      "hash": "b705a177d3ae93a969068f3ba156f3bc6fbc8a1d",
+      "hash": "b35b5d8a17c0d59e80a8b3627b679c2c1003d04f",
       "disabled": false
     },
     "https://github.com/comfyorg/comfyui-essentials.git": {
@@ -46,19 +58,19 @@
       "disabled": false
     },
     "https://github.com/Fannovel16/comfyui_controlnet_aux.git": {
-      "hash": "e8b689a513c3e6b63edc44066560ca5919c0576e",
+      "hash": "a587a4c1594524c1d2de5cd1a86cd868ff448e1c",
       "disabled": false
     },
     "https://github.com/yolain/ComfyUI-Easy-Use.git": {
-      "hash": "54d080bf6a4f52da287e984f305243c10db097f5",
+      "hash": "4ba22aa1ec2dd606995574d93d70c6c8a3744859",
       "disabled": false
     },
     "https://github.com/ClownsharkBatwing/RES4LYF.git": {
-      "hash": "419de2d7c78f415dde9aa352a7231820ebfc17a4",
+      "hash": "56e44755d866c87ff9cb4b6608c8e42155db6ecc",
       "disabled": false
     },
     "https://github.com/alexopus/ComfyUI-Image-Saver.git": {
-      "hash": "92305d2e420a9e5fdfad45df174181ec49c90d3e",
+      "hash": "dbf94571699d6750182821cfe7d90c4e8840257d",
       "disabled": false
     },
     "https://github.com/ltdrdata/was-node-suite-comfyui.git": {
@@ -86,11 +98,11 @@
       "disabled": false
     },
     "https://github.com/pollockjj/ComfyUI-MultiGPU.git": {
-      "hash": "b51c99a525e9607e43545ee2a8b7694c74a4775a",
+      "hash": "37a73feda5804045e4f39d8c640905d62a2169d1",
       "disabled": false
     },
     "https://github.com/rgthree/rgthree-comfy.git": {
-      "hash": "27b4f4cdcf3b127c29d5d8135ac1536ecbd4c383",
+      "hash": "d7297b42f0fa78bec1c0411478f887423c249502",
       "disabled": false
     },
     "https://github.com/Suzie1/ComfyUI_Comfyroll_CustomNodes.git": {
@@ -98,7 +110,7 @@
       "disabled": false
     },
     "https://github.com/jamesWalker55/comfyui-various": {
-      "hash": "5bd85aaf7616878471469c4ec7e11bbd0cef3bf2",
+      "hash": "ddf36c68c5fd6715b35b5c8c9b63e2eef8043bad",
       "disabled": false
     },
     "https://github.com/nkchocoai/ComfyUI-TextOnSegs.git": {
@@ -130,11 +142,11 @@
       "disabled": false
     },
     "https://github.com/kijai/ComfyUI-KJNodes.git": {
-      "hash": "7f43f2ce910a27971bdbbf3fb5a52081457f32e2",
+      "hash": "d7641533d6634eb05f8570c980fce8fc8528dc7b",
       "disabled": false
     },
     "https://github.com/AIDC-AI/ComfyUI-Copilot.git": {
-      "hash": "f04a01a9fce8e3cb21f2a21a14fc971d5753dc36",
+      "hash": "a5aa6acd992fe3b42b9482d30899cdf314cdbe1c",
       "disabled": false
     },
     "https://github.com/JPS-GER/ComfyUI_JPS-Nodes.git": {
@@ -150,7 +162,7 @@
       "disabled": false
     },
     "https://github.com/Kosinkadink/ComfyUI-Advanced-ControlNet.git": {
-      "hash": "ba0795aaaa6d100f8d84a1f060df682bcc1091fa",
+      "hash": "27a67fee80cf46c198b10588a5651f23d67d1e95",
       "disabled": false
     },
     "https://github.com/wawahuy/ComfyUI-HTTP.git": {
@@ -162,7 +174,7 @@
       "disabled": false
     },
     "https://github.com/chrisgoringe/cg-use-everywhere.git": {
-      "hash": "632ed7bb51bb18ceb03ccaefe1f34be8bd416500",
+      "hash": "50ae9f8c5d8b9538589663c90a15d4067a02969c",
       "disabled": false
     },
     "https://github.com/kijai/ComfyUI-MelBandRoFormer.git": {
@@ -174,11 +186,11 @@
       "disabled": false
     },
     "https://github.com/bananasss00/ComfyUI-SP-Nodes": {
-      "hash": "9e904bf0226564edb9f496c8b2819c31195930fc",
+      "hash": "c26204b97fa7cad8564c765b05a8f12c67b0ecbd",
       "disabled": false
     },
     "https://github.com/filliptm/ComfyUI_Fill-Nodes": {
-      "hash": "2f0d24e4d87ed628a8a2c952ac90d4b1ccb3b79f",
+      "hash": "a32f9b6a5a55528731d9e6c38a2fd2ce89cb2819",
       "disabled": false
     },
     "https://github.com/kijai/ComfyUI-FluxTrainer": {
@@ -202,11 +214,7 @@
       "disabled": false
     },
     "https://github.com/Lightricks/ComfyUI-LTXVideo.git": {
-      "hash": "4f45fd6c222eb06eb3e46605da62e7c889e4be5c",
-      "disabled": false
-    },
-    "https://github.com/ltdrdata/ComfyUI-Manager.git": {
-      "hash": "8ff2ba8ffe1b1f513932185c54cc50857c33f5ce",
+      "hash": "44c8a36b7c31ee00b4271daed11dc2a4aa481140",
       "disabled": false
     },
     "https://github.com/ideogram-oss/ComfyUI-Ideogram4.git": {
@@ -215,6 +223,10 @@
     },
     "https://github.com/benjiyaya/ComfyUI-Ideogram4-Toolkit.git": {
       "hash": "c014855a11eb9eeeecd180417b4338636adcb800",
+      "disabled": false
+    },
+    "https://github.com/yuvraj108c/ComfyUI-Video-Depth-Anything.git": {
+      "hash": "a0db08e63d1ea571601c45cde4aaee0acdd0544d",
       "disabled": false
     }
   },

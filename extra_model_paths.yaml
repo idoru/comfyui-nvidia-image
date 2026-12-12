@@ -1,0 +1,145 @@
+# Extra model search paths, auto-loaded by ComfyUI from its root directory.
+#
+# The models volume is organised by release (ltx-2.5/, ltx-2.3/, ...), but
+# ComfyUI only scans models/<category>/. Without these entries the per-release
+# directories are invisible to it. Mapping them here keeps the files where they
+# are instead of flattening the volume into ComfyUI's category layout.
+#
+# Paths are container-side, i.e. under the models bind mount.
+
+ltx-2.5:
+  diffusion_models: /home/ubuntu/ComfyUI/models/ltx-2.5/diffusion_models
+  text_encoders: /home/ubuntu/ComfyUI/models/ltx-2.5/text_encoders
+  vae: /home/ubuntu/ComfyUI/models/ltx-2.5/vae
+  model_patches: /home/ubuntu/ComfyUI/models/ltx-2.5/model_patches
+
+# The spatial upscaler loads from `latent_upscale_models` (registered by
+# ComfyUI-LTXVideo), which is NOT core's `upscale_models` category.
+ltx-2.3:
+  latent_upscale_models: /home/ubuntu/ComfyUI/models/ltx-2.3
+
+# Native 3D / music models, populated by scripts/fetch_models.sh.
+hunyuan3d:
+  checkpoints: /home/ubuntu/ComfyUI/models/hunyuan3d/checkpoints
+
+trellis-2:
+  diffusion_models: /home/ubuntu/ComfyUI/models/trellis-2/diffusion_models
+  clip_vision: /home/ubuntu/ComfyUI/models/trellis-2/clip_vision
+  vae: /home/ubuntu/ComfyUI/models/trellis-2/vae
+  geometry_estimation: /home/ubuntu/ComfyUI/models/trellis-2/geometry_estimation
+  background_removal: /home/ubuntu/ComfyUI/models/trellis-2/background_removal
+
+yue2:
+  checkpoints: /home/ubuntu/ComfyUI/models/yue2/checkpoints
+  audio_encoders: /home/ubuntu/ComfyUI/models/yue2/audio_encoders
+
+# HyperFlow H3 Flash GGUFs (ComfyUI-HyperFlow-Flash's loader lists .gguf files
+# from diffusion_models). Text encoder and VAEs are the shared MiniMax-H3 ones.
+hyperflow-h3-flash:
+  diffusion_models: /home/ubuntu/ComfyUI/models/hyperflow-h3-flash/diffusion_models
+
+# pi-H3 adapters (ComfyUI-piFlow's `Load LakonLab Adapter` lists loras). The
+# non-DWD ones share a basename, so each sits in its own subdir and is listed as
+# pi_h3_2step_adapter/diffusion_pytorch_model.safetensors. Base model, text
+# encoder and VAEs are the shared MiniMax-H3 ones.
+pi-h3:
+  loras: /home/ubuntu/ComfyUI/models/pi-h3/loras
+
+# Open-H3-Regenerate-2K (DrakenZA's ComfyUI repack of NVlabs' refiner LoRA) and
+# the H3 3D-conv latent upscaler (core MiniMaxH3LatentUpscaleWithModel). The
+# LoRA targets the UNPRUNED H3 transformer.
+regen-2k:
+  loras: /home/ubuntu/ComfyUI/models/regen-2k/loras
+  latent_upscale_models: /home/ubuntu/ComfyUI/models/regen-2k/latent_upscale_models
+
+p-h3-image:
+  diffusion_models: /home/ubuntu/ComfyUI/models/p-h3-image/diffusion_models
+  text_encoders: /home/ubuntu/ComfyUI/models/p-h3-image/text_encoders
+  vae: /home/ubuntu/ComfyUI/models/p-h3-image/vae
+
+relayvsr:
+  diffusion_models: /home/ubuntu/ComfyUI/models/relayvsr/diffusion_models
+  vae: /home/ubuntu/ComfyUI/models/relayvsr/vae
+
+# Krea-2 reuses qwen3vl_4b_int8_convrot and qwen_image_vae from the flat dirs.
+krea-2:
+  diffusion_models: /home/ubuntu/ComfyUI/models/krea-2/diffusion_models
+
+# LongCat-Video-Avatar 1.6 (native nodes: Comfy-Org/ComfyUI PR #17831, not in a
+# release yet). Reuses wan_2.1_vae from the flat vae/ dir.
+longcat-avatar:
+  diffusion_models: /home/ubuntu/ComfyUI/models/longcat-avatar/diffusion_models
+  loras: /home/ubuntu/ComfyUI/models/longcat-avatar/loras
+  audio_encoders: /home/ubuntu/ComfyUI/models/longcat-avatar/audio_encoders
+  text_encoders: /home/ubuntu/ComfyUI/models/longcat-avatar/text_encoders
+
+# Image/video upscalers: SeedVR2 (3B, 7B, 7B sharp) and PiD latent-to-4x-pixel
+# decoders (flux1/Z-Image, flux2, qwen-image latents).
+seedvr2:
+  diffusion_models: /home/ubuntu/ComfyUI/models/seedvr2/diffusion_models
+  vae: /home/ubuntu/ComfyUI/models/seedvr2/vae
+
+pid:
+  diffusion_models: /home/ubuntu/ComfyUI/models/pid/diffusion_models
+  text_encoders: /home/ubuntu/ComfyUI/models/pid/text_encoders
+
+# 3D: SAM 3D Body (video -> posed human mesh), UltraTex (PBR texturing on
+# FLUX.2 Klein base 9B), TripoSplat (base of Idol; image -> gaussian splat).
+sam-3d-body:
+  detection: /home/ubuntu/ComfyUI/models/sam-3d-body/detection
+  checkpoints: /home/ubuntu/ComfyUI/models/sam-3d-body/checkpoints
+  diffusion_models: /home/ubuntu/ComfyUI/models/sam-3d-body/diffusion_models
+
+ultratex:
+  diffusion_models: /home/ubuntu/ComfyUI/models/ultratex/diffusion_models
+  embeddings: /home/ubuntu/ComfyUI/models/ultratex/embeddings
+  loras: /home/ubuntu/ComfyUI/models/ultratex/loras
+  vae: /home/ubuntu/ComfyUI/models/ultratex/vae
+
+triposplat:
+  diffusion_models: /home/ubuntu/ComfyUI/models/triposplat/diffusion_models
+  vae: /home/ubuntu/ComfyUI/models/triposplat/vae
+  clip_vision: /home/ubuntu/ComfyUI/models/triposplat/clip_vision
+
+# Kandinsky 6 VSR 2.0 Diffusers bundle (kandinsky6-sr node). The node lists
+# diffusion_models and reads each component's config.json beside its weights, so
+# the bundle keeps its folder layout: pick
+# Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/{transformer,vae,latent_upscaler}/
+# diffusion_pytorch_model.safetensors in the three loaders. Kandinsky ImageSR 2.0
+# needs no entry: its loader takes the bundle directory as a path,
+# /home/ubuntu/ComfyUI/models/kandinsky-imagesr/Kandinsky-ImageSR-2.0.
+kandinsky6-sr:
+  diffusion_models: /home/ubuntu/ComfyUI/models/kandinsky6-sr/diffusion_models
+
+# ComfyUI 0.48.0 native models. Shared encoders/VAEs (qwen3vl_8b_int8_convrot,
+# flux2-vae, dino_v3_vit_h_bf16, wan2.2_vae, umt5_xxl_fp8) stay in the flat dirs.
+# Ideogram 4.6 dev (+ Magic Prompt LoRA for the qwen3vl_8b text encoder).
+ideogram-4.6:
+  diffusion_models: /home/ubuntu/ComfyUI/models/ideogram-4.6/diffusion_models
+  loras: /home/ubuntu/ComfyUI/models/ideogram-4.6/loras
+
+# BiRefNet v2 (DIS5K, lite DIS5K, HRSOD, COD) for the native background removal nodes.
+birefnet-v2:
+  background_removal: /home/ubuntu/ComfyUI/models/birefnet-v2/background_removal
+
+# PAN2 and FastPAN2 (Qwen3.5-9B text encoder, Wan 2.2 VAE).
+pan2:
+  diffusion_models: /home/ubuntu/ComfyUI/models/pan2/diffusion_models
+  text_encoders: /home/ubuntu/ComfyUI/models/pan2/text_encoders
+
+# Direct3D-V3 512/1024/1536 (DINOv3 ViT-H from the flat clip_vision dir).
+direct3d-v3:
+  diffusion_models: /home/ubuntu/ComfyUI/models/direct3d-v3/diffusion_models
+
+# Ming-Image 0.1/0.2 Design and Design-Layer, each with its own Ling-mini-2.0 encoder.
+ming-image:
+  diffusion_models: /home/ubuntu/ComfyUI/models/ming-image/diffusion_models
+  text_encoders: /home/ubuntu/ComfyUI/models/ming-image/text_encoders
+  vae: /home/ubuntu/ComfyUI/models/ming-image/vae
+
+# Wan-Animate-2 14B (full and distilled).
+wan-animate-2:
+  diffusion_models: /home/ubuntu/ComfyUI/models/wan-animate-2/diffusion_models
+  loras: /home/ubuntu/ComfyUI/models/wan-animate-2/loras
+  clip_vision: /home/ubuntu/ComfyUI/models/wan-animate-2/clip_vision
+  vae: /home/ubuntu/ComfyUI/models/wan-animate-2/vae
