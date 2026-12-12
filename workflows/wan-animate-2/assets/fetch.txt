@@ -1,0 +1,7 @@
+# Comfy-Org workflow_templates inputs (video_wan_animate2, video_wan_animate2_distilled).
+# Fetched into assets/fetched/ by ../lib/fetch_assets.py (run automatically by run.py and smoke.py).
+# sha256  url  [saved as]
+978ece40869b571fbac430f560a8d4f9174aa0acbdebd074957a070dc480b97f  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/pink_hair_mech_arms_ref.png
+affc8c474a68b5c17c9f38d80afc689606577ac0951a95097d33f13006c90bd8  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/street_dance_drive.mp4
+42a58a57190a6e7ffb4a6206b1d6f01b6fc95845b60d8b20f9053aaeff16e33f  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/ref_doll_realistic.png
+203476b43b39d5c965c47bb9e5ac54de31236a97bab34cba537e4efe2fdcfe1e  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/drive_doll_street_dance.mp4

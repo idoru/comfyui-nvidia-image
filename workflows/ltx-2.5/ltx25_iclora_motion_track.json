@@ -1,0 +1,430 @@
+{
+  "2": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "26",
+        0
+      ],
+      "filename_prefix": "video/LTX25_motion_track",
+      "format": "auto",
+      "codec": "auto"
+    }
+  },
+  "26": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "27",
+        0
+      ],
+      "audio": [
+        "25",
+        0
+      ],
+      "fps": 24.0,
+      "bit_depth": 8
+    }
+  },
+  "27": {
+    "class_type": "VAEDecodeTiled",
+    "inputs": {
+      "samples": [
+        "15",
+        2
+      ],
+      "vae": [
+        "49",
+        0
+      ],
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 128,
+      "temporal_overlap": 32
+    }
+  },
+  "15": {
+    "class_type": "LTXVCropGuides",
+    "inputs": {
+      "positive": [
+        "18",
+        0
+      ],
+      "negative": [
+        "18",
+        1
+      ],
+      "latent": [
+        "14",
+        0
+      ]
+    }
+  },
+  "18": {
+    "class_type": "LTXAddVideoICLoRAGuide",
+    "inputs": {
+      "positive": [
+        "20",
+        0
+      ],
+      "negative": [
+        "20",
+        1
+      ],
+      "vae": [
+        "49",
+        0
+      ],
+      "latent": [
+        "19",
+        0
+      ],
+      "image": [
+        "22",
+        0
+      ],
+      "latent_downscale_factor": [
+        "54",
+        1
+      ],
+      "frame_idx": 0,
+      "strength": 1,
+      "crop": "disabled",
+      "use_tiled_encode": false,
+      "tile_size": 256,
+      "tile_overlap": 64
+    }
+  },
+  "20": {
+    "class_type": "LTXVConditioning",
+    "inputs": {
+      "positive": [
+        "33",
+        0
+      ],
+      "negative": [
+        "33",
+        1
+      ],
+      "frame_rate": 24.0
+    }
+  },
+  "33": {
+    "class_type": "LTXVConditioning",
+    "inputs": {
+      "positive": [
+        "32",
+        0
+      ],
+      "negative": [
+        "29",
+        0
+      ],
+      "frame_rate": 24.0
+    }
+  },
+  "32": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "53",
+        0
+      ],
+      "text": "The great wave surges from left to right across the frame, spray lifting off the crest, the boats rising and falling on the swell. Sound of rushing water."
+    }
+  },
+  "53": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+      "type": "ltxv",
+      "device": "default"
+    }
+  },
+  "29": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "53",
+        0
+      ],
+      "text": ""
+    }
+  },
+  "49": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "ltx-2.5-video-vae-bf16.safetensors"
+    }
+  },
+  "19": {
+    "class_type": "LTXVImgToVideoInplace",
+    "inputs": {
+      "vae": [
+        "49",
+        0
+      ],
+      "image": [
+        "43",
+        0
+      ],
+      "latent": [
+        "17",
+        0
+      ],
+      "bypass": false,
+      "strength": 0.7
+    }
+  },
+  "43": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "42",
+        0
+      ],
+      "resize_type.multiple": [
+        "41",
+        1
+      ],
+      "resize_type": "scale to multiple",
+      "scale_method": "lanczos"
+    }
+  },
+  "42": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "7",
+        0
+      ],
+      "resize_type": "scale shorter dimension",
+      "resize_type.shorter_size": 576,
+      "scale_method": "lanczos"
+    }
+  },
+  "7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "iclora_track_1024x576.png"
+    }
+  },
+  "54": {
+    "class_type": "LTXICLoRALoaderModelOnly",
+    "inputs": {
+      "model": [
+        "50",
+        0
+      ],
+      "lora_name": "ltx-2.3-22b-ic-lora-motion-track-control-ref0.5.safetensors",
+      "strength_model": 1
+    }
+  },
+  "50": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ltx-2.5-22b-distilled-transformer-bf16.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "41": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "values.a": [
+        "54",
+        1
+      ],
+      "expression": "a*32"
+    }
+  },
+  "17": {
+    "class_type": "EmptyLTXVLatentVideo",
+    "inputs": {
+      "width": [
+        "21",
+        0
+      ],
+      "height": [
+        "21",
+        1
+      ],
+      "length": 121,
+      "batch_size": 1
+    }
+  },
+  "21": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "43",
+        0
+      ]
+    }
+  },
+  "22": {
+    "class_type": "LTXVDrawTracks",
+    "inputs": {
+      "tracks": [
+        "8",
+        0
+      ],
+      "width": [
+        "21",
+        0
+      ],
+      "height": [
+        "21",
+        1
+      ]
+    }
+  },
+  "8": {
+    "class_type": "LTXVSparseTrackEditor",
+    "inputs": {
+      "image": [
+        "43",
+        0
+      ],
+      "points_to_sample": 121,
+      "points_store": "[[{\"x\": 81.92, \"y\": 357.12}, {\"x\": 319.12, \"y\": 394.22}, {\"x\": 543.33, \"y\": 395.25}, {\"x\": 749.2, \"y\": 345.26}, {\"x\": 942.08, \"y\": 259.2}]]",
+      "coordinates": "[]"
+    }
+  },
+  "14": {
+    "class_type": "LTXVSeparateAVLatent",
+    "inputs": {
+      "av_latent": [
+        "13",
+        0
+      ]
+    }
+  },
+  "13": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "9",
+        0
+      ],
+      "guider": [
+        "10",
+        0
+      ],
+      "sampler": [
+        "11",
+        0
+      ],
+      "sigmas": [
+        "12",
+        0
+      ],
+      "latent_image": [
+        "16",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 7107
+    }
+  },
+  "10": {
+    "class_type": "CFGGuider",
+    "inputs": {
+      "model": [
+        "54",
+        0
+      ],
+      "positive": [
+        "18",
+        0
+      ],
+      "negative": [
+        "18",
+        1
+      ],
+      "cfg": 1.0
+    }
+  },
+  "11": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler_ancestral"
+    }
+  },
+  "12": {
+    "class_type": "ManualSigmas",
+    "inputs": {
+      "sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+    }
+  },
+  "16": {
+    "class_type": "LTXVConcatAVLatent",
+    "inputs": {
+      "video_latent": [
+        "18",
+        2
+      ],
+      "audio_latent": [
+        "24",
+        0
+      ]
+    }
+  },
+  "24": {
+    "class_type": "LTXVEmptyLatentAudio",
+    "inputs": {
+      "audio_vae": [
+        "48",
+        0
+      ],
+      "frames_number": 121,
+      "frame_rate": 24,
+      "batch_size": 1
+    }
+  },
+  "48": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "ltx-2.5-audio-vae-bf16.safetensors"
+    }
+  },
+  "25": {
+    "class_type": "LTXVAudioVAEDecode",
+    "inputs": {
+      "samples": [
+        "14",
+        1
+      ],
+      "audio_vae": [
+        "48",
+        0
+      ]
+    }
+  },
+  "3": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "23",
+        0
+      ],
+      "filename_prefix": "video/LTX25_motion_track_tracks",
+      "format": "auto",
+      "codec": "auto"
+    }
+  },
+  "23": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "22",
+        0
+      ],
+      "fps": 24.0,
+      "bit_depth": 8
+    }
+  }
+}

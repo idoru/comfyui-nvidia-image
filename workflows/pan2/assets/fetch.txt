@@ -1,0 +1,4 @@
+# Comfy-Org workflow_templates input (video_fastpan2); assets/pan2_plaza_16x9.png is its 1248x704 crop.
+# Fetched into assets/fetched/ by ../lib/fetch_assets.py (run automatically by run.py and smoke.py).
+# sha256  url  [saved as]
+55d1676952078dd12569f881560bde7294613a079241f6b3f444728a2783665b  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/architectural_rendering_modern.png
