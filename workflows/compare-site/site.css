@@ -1,0 +1,94 @@
+/* Shared by every page of the newmodels-compare site: navigation, readable
+   links in both themes, and the full-size viewer (site.js). Page-specific
+   layout stays in each page's own <style>. */
+:root {
+  --s-bg: #f6f6f4; --s-card: #ffffff; --s-ink: #1b1b1b; --s-mute: #5f5f5b; --s-line: #d9d9d4;
+  --s-link: #1f4fc4; --s-link-visited: #6a3fb5; --s-link-hover: #0b2f8a;
+  --s-chip: #ecebe6; --s-cur: #1f4fc4; --s-cur-ink: #ffffff;
+  --lb-bg: #0b0b0c; --lb-ink: #f1f1ee; --lb-mute: #b4b4ae; --lb-chip: #26272a; --lb-line: #3a3b3f;
+  --lb-cur: #8fb6ff; --lb-cur-ink: #0b0c0e;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --s-bg: #121314; --s-card: #1c1d1f; --s-ink: #ecebe7; --s-mute: #a9a9a3; --s-line: #34353a;
+    --s-link: #8fb6ff; --s-link-visited: #c8adff; --s-link-hover: #c7dbff;
+    --s-chip: #26272a; --s-cur: #8fb6ff; --s-cur-ink: #0b0c0e;
+  }
+}
+:root[data-theme="dark"] {
+  --s-bg: #121314; --s-card: #1c1d1f; --s-ink: #ecebe7; --s-mute: #a9a9a3; --s-line: #34353a;
+  --s-link: #8fb6ff; --s-link-visited: #c8adff; --s-link-hover: #c7dbff;
+  --s-chip: #26272a; --s-cur: #8fb6ff; --s-cur-ink: #0b0c0e;
+}
+
+/* Links: every link on every page, including headings and table cells. */
+main a, main a:link { color: var(--s-link); text-underline-offset: 2px; }
+main a:visited { color: var(--s-link-visited); }
+main a:hover, main a:focus-visible { color: var(--s-link-hover); }
+h2 a, h2 a:link, h2 a:visited { color: inherit; text-decoration: underline; text-decoration-color: var(--s-link); text-decoration-thickness: 2px; }
+h2 a:hover { color: var(--s-link-hover); }
+
+/* Site navigation */
+nav.site { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 20px; font-size: 14px; }
+nav.site a, nav.site a:visited {
+  color: var(--s-ink); text-decoration: none; padding: 5px 11px; border-radius: 999px;
+  background: var(--s-chip); border: 1px solid var(--s-line);
+}
+nav.site a:hover { border-color: var(--s-link); color: var(--s-ink); }
+nav.site a[aria-current="page"] { background: var(--s-cur); color: var(--s-cur-ink); border-color: var(--s-cur); }
+
+/* Clickable samples */
+.lb-wrap { position: relative; display: block; }
+.lb-able { cursor: zoom-in; }
+.lb-expand {
+  position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55); color: #fff;
+  font: 16px/1 system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity .12s;
+}
+.lb-wrap:hover .lb-expand, .lb-expand:focus-visible { opacity: 1; }
+@media (hover: none) { .lb-expand { opacity: .85; } }
+
+/* Viewer */
+html.lb-open-doc { overflow: hidden; }
+#lb { position: fixed; inset: 0; z-index: 1000; background: var(--lb-bg); color: var(--lb-ink);
+  display: flex; flex-direction: column; font: 14px/1.4 system-ui, sans-serif; }
+#lb[hidden] { display: none; }
+#lb button, #lb .lb-open {
+  font: inherit; color: var(--lb-ink); background: var(--lb-chip); border: 1px solid var(--lb-line);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+#lb button:hover, #lb .lb-open:hover { border-color: var(--lb-cur); }
+#lb button:disabled { opacity: .35; cursor: default; }
+#lb button.on { background: var(--lb-cur); color: var(--lb-cur-ink); border-color: var(--lb-cur); }
+#lb [hidden] { display: none !important; }
+.lb-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--lb-line); flex-wrap: wrap; }
+.lb-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 280px; }
+.lb-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.lb-stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px; }
+.lb-stage.zoomed { display: block; overflow: auto; }
+.lb-stage.tiled { display: grid; grid-template-columns: repeat(var(--tile-cols, 2), var(--tile-w, 1fr));
+  justify-content: center; align-content: center; gap: 8px; overflow: auto; }
+.lb-cell { margin: 0; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; }
+.lb-cell.single { max-width: 100%; max-height: 100%; height: 100%; justify-content: center; }
+#lb img, #lb video { aspect-ratio: auto; background: none; border-radius: 4px; }
+.lb-cell.single img, .lb-cell.single video { width: auto; height: auto; max-width: 100%; max-height: calc(100% - 44px); object-fit: contain; display: block; }
+.lb-cell.single video { width: 100%; }
+.lb-stage.zoomed .lb-cell.single { height: auto; max-height: none; width: max-content; min-width: 100%; align-items: center; }
+.lb-stage.zoomed .lb-cell.single img { width: auto; max-width: none; max-height: none; cursor: zoom-out; }
+.lb-cell.single img { cursor: zoom-in; }
+.lb-stage.tiled .lb-cell { cursor: pointer; border-radius: 6px; padding: 2px; border: 2px solid transparent; }
+.lb-stage.tiled .lb-cell.cur { border-color: var(--lb-cur); }
+.lb-stage.tiled .lb-cell img, .lb-stage.tiled .lb-cell video { width: 100%; height: auto; display: block; border-radius: 4px; }
+.lb-cap { width: 100%; padding: 4px 2px 0; font-size: 13px; color: var(--lb-mute); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; justify-content: center; text-align: center; }
+.lb-cap b { color: var(--lb-ink); }
+.lb-key { display: inline-block; min-width: 1.4em; margin-right: 6px; padding: 0 4px; border-radius: 4px;
+  background: var(--lb-line); color: var(--lb-ink); font-size: 12px; text-align: center; font-weight: 600; }
+.lb-strip { display: flex; gap: 6px; padding: 8px 12px 10px; overflow-x: auto; border-top: 1px solid var(--lb-line); }
+#lb .lb-chip.cur { background: var(--lb-cur); color: var(--lb-cur-ink); border-color: var(--lb-cur); }
+#lb .lb-chip.cur .lb-key { background: rgba(0,0,0,.18); color: var(--lb-cur-ink); }
+@media (max-width: 640px) {
+  .lb-title { white-space: normal; }
+  .lb-stage.tiled { grid-template-columns: 1fr; --tile-w: 100%; }
+}
