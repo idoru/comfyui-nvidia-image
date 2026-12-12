@@ -1,87 +1,73 @@
 # ------------------------------------------------------------------
-# Makefile – build CUDA‑capability specific Docker images
+# Build CUDA-capability specific images, set up the host, smoke-test.
+# Host paths come from .env (see .env.example); all have defaults.
 # ------------------------------------------------------------------
-# Target image name (change if you want a different repository)
-IMG_NAME   ?= comfy-skcfi
+IMG_NAME ?= comfy-skcfi
+SMS       = sm80 sm86 sm89 sm90 sm120
+LANE     ?= 0
 
-# Supported compute capabilities (as floating‑point strings)
-CCS        = 8.0 8.6 8.9 9.0 12.0
+.PHONY: help
+help:
+	@echo "Image:"
+	@echo "  smXX       build $(IMG_NAME):smXX for one compute capability ($(SMS))"
+	@echo "  all        build every image"
+	@echo "  clean      remove the images this Makefile builds"
+	@echo "  bump-dry   show which pinned custom nodes have moved upstream"
+	@echo "  bump       bump every pinned node in snapshot.json to upstream HEAD"
+	@echo "Host:"
+	@echo "  dirs       create the bind-mounted host directories (before the first 'up')"
+	@echo "  models     download model weights (scripts/fetch_models.sh; ARGS='--dry-run')"
+	@echo "  up / down  docker compose up -d / down"
+	@echo "Workflows (LANE=0|1, default 0):"
+	@echo "  assets     download the third-party workflow inputs (also done on demand)"
+	@echo "  validate   build every smoke workflow and check it against the live server"
+	@echo "             (missing models / nodes), without running anything"
+	@echo "  smoke      run every smoke workflow once (ARGS='--regen' to regenerate assets)"
 
-# ------------------------------------------------------------------
-# All: build every image
-# ------------------------------------------------------------------
-.PHONY: all
-all: sm80 sm86 sm89 sm90 sm120
+# ------------------------------------------------------------------ image
+.PHONY: all $(SMS)
+all: $(SMS)
 
-# ------------------------------------------------------------------
-# Generic rule – builds an image for a *single* compute‑capability
-# ------------------------------------------------------------------
-.PHONY: $(CCS)
-$(CCS):
-	@echo "==> Building $(IMG_NAME):sm$* (CC=$*)"
-	@docker build --no-cache --build-arg COMPUTE_CAPABILITY=$* \
-        -t $(IMG_NAME):sm$* .
+# sm86 -> 8.6, sm120 -> 12.0
+$(SMS):
+	@CC=$$(echo $@ | sed -E 's/^sm([0-9]+)([0-9])$$/\1.\2/') && \
+	echo "==> Building $(IMG_NAME):$@ (CC=$${CC})" && \
+	docker build --no-cache --build-arg COMPUTE_CAPABILITY=$${CC} -t $(IMG_NAME):$@ .
 
-# ------------------------------------------------------------------
-# Pattern rule – allows "make sm80" style targets
-# ------------------------------------------------------------------
-.PHONY: build-sm%
-build-sm%:
-	# sm90 → 9.0, sm86 → 8.6, sm120 → 12.0, etc
-	@CC=$$(echo $* | sed -E 's/^([0-9]+)([0-9])$$/\1.\2/') && \
-	echo "==> Building $(IMG_NAME):sm$* (CC=$${CC})" && \
-	docker build --no-cache --build-arg COMPUTE_CAPABILITY=$${CC} \
-	             -t $(IMG_NAME):sm$* .
-
-# ------------------------------------------------------------------
-# Convenience single‑CC targets (for readability / explicitness)
-# ------------------------------------------------------------------
-.PHONY: sm80 sm86 sm89 sm90 sm120
-sm80: build-sm80
-sm86: build-sm86
-sm89: build-sm89
-sm90: build-sm90
-sm120: build-sm120
-
-# ------------------------------------------------------------------
-# Clean – remove the images that we just built
-# ------------------------------------------------------------------
 .PHONY: clean
 clean:
-	@echo "==> Removing images:"
-	@for cc in $(CCS); do \
-    IMG=$(IMG_NAME):sm$$cc; \
-    echo "    $$IMG"; \
-    docker rmi $$IMG 2>/dev/null || true; \
-	done
+	@for sm in $(SMS); do echo "    $(IMG_NAME):$$sm"; docker rmi $(IMG_NAME):$$sm 2>/dev/null || true; done
 
-# ------------------------------------------------------------------
-# Bump – update custom node hashes in snapshot.json to latest HEAD
-# ------------------------------------------------------------------
-.PHONY: bump
+.PHONY: bump bump-dry
 bump:
-	@echo "==> Bumping custom node hashes to latest HEAD..."
 	@python3 scripts/bump_snapshot.py --snapshot snapshot.json
 	@git diff --stat snapshot.json || true
-	@echo ""
 	@echo "If the diff looks good, commit snapshot.json and rebuild."
 
-# ------------------------------------------------------------------
-# Bump-dry – preview what would change without writing
-# ------------------------------------------------------------------
-.PHONY: bump-dry
 bump-dry:
 	@python3 scripts/bump_snapshot.py --dry-run --snapshot snapshot.json
 
-# ------------------------------------------------------------------
-# Help – show a quick reference
-# ------------------------------------------------------------------
-.PHONY: help
-help:
-	@echo "Makefile targets:"
-	@echo "  all      – Build images for all supported compute capabilities."
-	@echo "  smXX     – Build image for a single compute capability (e.g., sm80, sm90)."
-	@echo "  bump     – Update custom node hashes in snapshot.json to latest HEAD."
-	@echo "  bump-dry – Preview what bump would change (no write)."
-	@echo "  clean    – Remove all images created by this Makefile."
-	@echo "  help     – Show this help message."
+# ------------------------------------------------------------------ host
+.PHONY: dirs models up down
+dirs:
+	@scripts/setup_dirs.sh
+
+models:
+	@scripts/fetch_models.sh $(ARGS)
+
+up: dirs
+	docker compose up -d
+
+down:
+	docker compose down
+
+# ------------------------------------------------------------------ workflows
+.PHONY: assets validate smoke
+assets:
+	@python3 workflows/lib/fetch_assets.py
+
+validate:
+	@LANE=$(LANE) python3 workflows/smoke.py --validate $(ARGS)
+
+smoke:
+	@LANE=$(LANE) python3 workflows/smoke.py $(ARGS)
