@@ -16,6 +16,9 @@ is missing.
   under `git_custom_nodes`. If it needs more than `requirements.txt` / `install.py` (a post-install
   model fetch, or a patch for an upstream bug), add an explicit, commented step near the end of the
   `Dockerfile` next to the existing ones.
+- **ComfyUI-Manager** is not in `snapshot.json`: since v4 it is the pip package `comfyui_manager`,
+  pinned by ComfyUI's `manager_requirements.txt` and installed by `comfy install` (`cm-cli` also
+  skips itself in `restore-snapshot`).
 - **Bumping pins**: `make bump-dry` shows what moved; `make bump` rewrites `snapshot.json`.
 - **Core ComfyUI** is pinned by `ARG COMFYUI_VERSION` in the `Dockerfile`. `patches/` holds unreleased
   upstream PRs that the image applies.
