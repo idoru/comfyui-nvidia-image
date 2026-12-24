@@ -43,6 +43,7 @@ CONFIGS = {
     "pi2_vae": {"steps": 2, "dwd": False, "attn": "spark"},
     "pi2_dense": {"steps": 2, "dwd": True, "attn": "dense"},
     "pi2_native": {"steps": 2, "dwd": True, "attn": "native"},  # ComfyUI 0.48.0 core spark-attn
+    "pi4_native": {"steps": 4, "dwd": True, "attn": "native"},  # ComfyUI 0.48.0 core spark-attn
     "pi2_spark048": {"steps": 2, "dwd": True, "attn": "spark"},  # Spark-H3 node, rerun on the 0.48.0 image
     "pi2_dense048": {"steps": 2, "dwd": True, "attn": "dense"},  # dense baseline re-measured on 0.48.0
 }

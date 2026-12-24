@@ -78,6 +78,28 @@ First-use model load adds 2–20 s (SeedVR2 3B cold: 19.5 s).
 **Pick:** SeedVR2 7B-sharp for stills (about 2 s each at 4 MP output); PiD 4-step to decode your own generations
 to 4K; RelayVSR for video only.
 
+### Style stills: anime, surreal, fantasy, sci-fi (2026-12)
+
+Four more ground truths, kept out of the tables above: 2048² centre crops of MiniMax-H3-Image 16 MP renders of the
+`anime_cel`, `surreal_dreamscape`, `fantasy_citadel` and `scifi_orbital` prompts (`../p-h3-image/prompts.json`),
+saved as `h3_anime_cel`, `h3_surreal`, `h3_fantasy`, `h3_scifi`. Same methods and settings, on GPU 0 (`--tag gpu0`).
+Mean PSNR / SSIM over the four:
+
+| method | x4 | x2 |
+|---|---|---|
+| lanczos | 29.38 / 0.866 | 35.57 / 0.960 |
+| ESRGAN | 27.38 / 0.829 | 31.55 / 0.919 |
+| RelayVSR | 26.34 / 0.808 | 25.25 / 0.814 |
+| SeedVR2 3B / 7B / 7B sharp | 24.84 / **26.86** / 26.51 | 25.02 / 27.38 / 28.30 |
+| Kandinsky ImageSR 2.0, creativity 4 / 0 | 25.13 / 26.69 | 28.70 / **32.74** |
+| PiD 4-step flux1 / flux2 / qwenimage | 24.11 / 23.04 / 22.85 | — |
+
+- **Same ranking as the photos, with one swap:** at x4, SeedVR2 7B edges Kandinsky creativity 0 here. Every
+  method scores higher than on the photos, because the generated art has less fine texture to lose.
+- **Anime cel:** ESRGAN flattens it into clean fills and drops the film grain, RelayVSR adds its crackle,
+  SeedVR2 7B-sharp turns the grain into speckle, and Kandinsky creativity 4 keeps the grain closest to the
+  ground truth. PiD smears fine structure (the shipyard's cables).
+
 ## Video: RelayVSR vs SeedVR2 vs Kandinsky VSR 2.0 (x2)
 
 Three 864x480 clips (124–163 frames, from the HyperFlow runs), x2 to 1728x960, on GPU 0. `fidelity`: output
@@ -124,5 +146,18 @@ and decodes.
   † container cgroup, incl. page cache. Same peak on every x4 run and a flat floor between them: no leak. The ~19 GiB
   held between runs is the cached model plus the last output's frames, which ComfyUI frees when the next prompt
   starts. Plan on a 64 GB host and one x4 job at a time; two at once (one per server) would need ~90 GiB.
+- **4K (3840x2160) from 864x480** (fox clip, GPU 1, 2026-12-17, ComfyUI 0.49.2). The node has no 4K target
+  (`target_resolution` goes up to `2k`), so `video_bench.py` has two routes:
+
+  | method | route | time | fidelity | flicker | host RAM |
+  |---|---|---|---|---|---|
+  | `k6vsr_4k` | lanczos to 960x540, then x4 | **842 s** | 34.7 dB | 1.04 | RSS > 52 GiB; host full (59.7 / 62 GiB) + ~9 GiB swap |
+  | `k6vsr_x4_lanczos4k` | the 3456x1920 x4 output, then lanczos (4 s) | 586 + 4 s | 34.4 dB | 1.05 | as x4 (RSS ~42 GiB) |
+
+  At 1:1 they are hard to tell apart (the same fur strands and whiskers), so **use x4 and then lanczos**. The native
+  route costs 1.44x the time for 1.25x the pixels. It also exhausted the 62 GiB host during final assembly: memory
+  pressure killed the bench client and the logger, but the ComfyUI job completed, so its row was recorded
+  afterwards from `/history` and the log. The VRAM peak was 61.5 GiB (whole card), like x4. Run it only on a
+  ≥96 GB host, and alone.
 - Frame-level differences at 1:1 are small on this clean, generated footage. SeedVR2 is a restoration model, so
   its advantage should grow on genuinely degraded input (compression, noise), which was not tested.

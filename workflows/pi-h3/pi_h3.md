@@ -86,3 +86,8 @@ node: the `pi-h3` and `regen-2k` builders default to it (`--attn native`). The c
 Spark-H3 stays installed for `Save/LoadMiniMaxH3AVLatentCache`, which regen-2k needs. The other card measured
 both 0.48.0 configs about 20 % slower (8.3 s / 10.3 s on pi-H3): that is the card, not the version, so compare
 GPUs only against themselves.
+
+**Style coverage (2026-12).** The four style prompts of `../hyperflow-h3-flash/bench.py` (`anime`, `surreal`,
+`fantasy`, `scifi`) run as `pi4_native` / `pi2_native` (core spark-attn on 0.48.0; `pi4_native` is new in
+`bench.py`). The 0.47.0 Spark-H3 configs (`pi2`, `pi4`) fail on 0.48.0, as above, so these prompts have no
+Spark-H3 columns.

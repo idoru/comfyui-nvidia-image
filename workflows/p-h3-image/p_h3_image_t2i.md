@@ -4,6 +4,15 @@
 **Status:** ratified. 126 headless t2i runs plus 8 prompt-upsampler runs, 0 failures.
 **Upstream:** [PrunaAI/P-H3-Image-Comfy](https://huggingface.co/PrunaAI/P-H3-Image-Comfy). ComfyUI supports it natively from 0.44.0.
 
+> **ComfyUI 0.48.0 breaks the text conditioning** (found 2026-12-11). 0.48.0's `llama.py` reads explicit
+> hidden-state taps before the final norm, so the last of the five taps the P-H3 text connector reads is
+> unnormalized and the connector output is nearly the same vector for every prompt (per-token cosine 0.999
+> between unrelated prompts; 0.6–0.8 with the fix). The graph still runs and the images look fine, but they ignore
+> the prompt. Fixed upstream in Comfy-Org/ComfyUI#18368, released in 0.49.0; the image (0.49.2) has it.
+> Do not run P-H3-Image on 0.48.x. Every result in this doc predates 0.48.0, except the three
+> style prompts (`surreal_dreamscape`, `fantasy_citadel`, `scifi_orbital`), rendered on 0.48.0 with the fix patched in, at the same
+> speed (1.5 / 5.5 / 12.5 s at 1 / 4 / 8 MP).
+
 P-H3-Image is Pruna's image model built on the MiniMax-H3 stack. Its graph is native:
 
 ```

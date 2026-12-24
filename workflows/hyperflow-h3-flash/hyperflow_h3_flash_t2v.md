@@ -59,3 +59,18 @@ The side-by-side comparison is at `output/newmodels-compare/hyperflow.html`, ser
 
 **Use** Flash 6 for drafts and iteration (4 if speed matters most). Use H3 when the prompt asks for a
 specific action or camera move.
+
+## Style coverage: anime, surreal, fantasy, sci-fi (2026-12)
+
+Four non-photographic prompts were added to `bench.py`'s `PROMPTS` (`anime`, `surreal`, `fantasy`, `scifi`), at
+864x480 with the same seed, on ComfyUI 0.48.0. They are kept out of the timing table above. Warm times match
+the realistic prompts: H3 63–65 s, Flash 8 / 6 / 4 34.5 / 27.4 / 20.6 s, Q4_K_M 28.9 s, original bf16 109 s.
+(The first anime run of H3, Flash 6 and Q4_K_M includes a few seconds of model load.)
+
+- Every config holds each style: cel-shaded anime with the train on the bridge, the goldfish over the desert, the
+  rune arch lighting up, the starship lifting off in the rain.
+- **Flash loses one prompt detail H3 keeps:** both H3 runs draw the *grand* piano the surreal prompt asks for;
+  every Flash config draws an upright one.
+- The Flash configs reframe the anime shot (a basket on the bike, a different road) and carve longer rune strings.
+
+Upscaled versions of the Flash 6 clips are in `../image-upscale/image_upscale.md`.

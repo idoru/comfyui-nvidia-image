@@ -2,6 +2,12 @@
 """RelayVSR vs SeedVR2 (3B / 7B / 7B sharp) vs Kandinsky 6.0 VSR 2.0 video upscaling, x2 (Kandinsky
 also x4: k6vsr_x4), on the same clips.
 
+4K (3840x2160) from a 16:9 864x480 clip, two ways:
+  k6vsr_4k            lanczos the clip to 960x540 first, then Kandinsky x4 (exactly 3840x2160)
+  k6vsr_x4_lanczos4k  lanczos the k6vsr_x4 output (3456x1920) up to 3840x2160 (needs the k6vsr_x4 row);
+                      its time is the x4 run's plus the resize
+Both are scored against the original clip, like k6vsr_x4.
+
     LANE=1 \\
         python3 video_bench.py --clips a.mp4,b.mp4 [--methods ...] [--json out.json]
 
@@ -60,6 +66,23 @@ def fidelity(out, src):
     return float(m.group(1)) if m else None
 
 
+def lanczos4k(rows, name, clip, record, bases):
+    """k6vsr_x4_lanczos4k: the existing k6vsr_x4 output resized to 3840x2160 (lanczos, x264 crf 10)."""
+    x4 = next(x for x in rows if x["clip"] == name and x["method"] == "k6vsr_x4" and x["status"] == "success")
+    src = x4["out"] if os.path.isabs(x4["out"]) else os.path.join(REPO, x4["out"])
+    out = os.path.join(REPO, "output", "vbench", "k6vsr_x4_lanczos4k", name + ".mp4")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    t = time.time()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", "scale=3840:2160:flags=lanczos", "-c:v", "libx264",
+                    "-crf", "10", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", out], check=True)
+    dt = time.time() - t
+    if (3840, 2160) not in bases:
+        bases[(3840, 2160)] = flicker(clip, 3840, 2160)
+    return {"clip": name, "method": "k6vsr_x4_lanczos4k", "status": "success", "exec_s": round(x4["exec_s"] + dt, 3),
+            "resize_s": round(dt, 1), "peak_vram_mib": x4["peak_vram_mib"], "out": record(out), "size": "3840x2160",
+            "fidelity_db": fidelity(out, clip), "flicker": round(flicker(out) / bases[(3840, 2160)], 3)}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--clips", required=True)
@@ -80,8 +103,21 @@ def main():
         up = c.upload(clip, subfolder="vbench")
         for m in a.methods.split(","):
             prefix = "vbench/%s/%s" % (m, name)
+            if m == "k6vsr_x4_lanczos4k":
+                row = lanczos4k(rows, name, clip, record, bases)
+                rows = [x for x in rows if not (x["clip"] == name and x["method"] == m)] + [row]
+                json.dump(rows, open(a.json, "w"), indent=1)
+                print("%s %-16s %-14s %7s s  fid %s  flicker %s" % (time.strftime("%H:%M:%S"), m, name, row["exec_s"],
+                                                                    row["fidelity_db"], row["flicker"]), flush=True)
+                continue
             if m == "relayvsr_x2":
                 wf = relay.build(up, 2, fps=fps, filename_prefix=prefix)
+            elif m == "k6vsr_4k":  # 16:9 clip -> 960x540 (lanczos) -> x4 = 3840x2160
+                pre = os.path.join(REPO, "output", "vbench", "src", name + "_960x540.mp4")
+                os.makedirs(os.path.dirname(pre), exist_ok=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", "scale=960:540:flags=lanczos",
+                                "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", "-c:a", "copy", pre], check=True)
+                wf = seed.k6vsr(c.upload(pre, subfolder="vbench"), "4x", prefix=prefix)
             elif m.startswith("k6vsr"):  # k6vsr_x2 / k6vsr_x2_nabla / k6vsr_x4
                 wf = seed.k6vsr(up, "4x" if "_x4" in m else "2x", nabla=m.endswith("_nabla"), prefix=prefix)
             else:
@@ -91,10 +127,10 @@ def main():
                    "peak_vram_mib": r["peak_vram_mib"]}
             if r["status"] == "success":
                 out = r["outputs"][0]
-                f = 4 if "_x4" in m else 2
-                if f not in bases:
-                    bases[f] = flicker(clip, f * w, f * h)
-                base = bases[f]
+                ow, oh = size(out)
+                if (ow, oh) not in bases:  # lanczos of the clip to the output size
+                    bases[(ow, oh)] = flicker(clip, ow, oh)
+                base = bases[(ow, oh)]
                 row.update(out=record(out), size="%dx%d" % size(out), fidelity_db=fidelity(out, clip),
                            flicker=round(flicker(out) / base, 3))
             else:

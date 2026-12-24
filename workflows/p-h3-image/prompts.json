@@ -124,5 +124,23 @@
   "w": 1216,
   "h": 832,
   "seed": 20261102
+ },
+ "surreal_dreamscape": {
+  "prompt": "Surrealist oil painting on a wide canvas, smooth academic brushwork and crisp hard-edged shadows under a pale lemon sky. A vast empty plain of cracked white salt stretches to a low horizon. In the centre stands a grand wooden wardrobe with its doors open, and out of it pours a slow river of seawater that rises into the sky as a spiral staircase of waves. A giant pocket watch hangs from a leafless tree like a ripe fruit, its glass dripping. A lone figure in a bowler hat and long coat, seen from behind, holds a red umbrella although no rain falls; tiny sailing boats float upward around him. Long shadows point toward the viewer, the palette is cool blues, ivory and a single accent of vermilion.",
+  "w": 1216,
+  "h": 832,
+  "seed": 20261102
+ },
+ "fantasy_citadel": {
+  "prompt": "Epic high-fantasy digital matte painting in a tall vertical composition, painterly detail and atmospheric perspective. A pale stone citadel of slender spires is carved into a sheer mountain cliff above a waterfall that falls into mist. A great bronze-scaled dragon is coiled around the tallest tower, wings half open, catching the gold light of a low sun. On a narrow bridge in the foreground a small party of travellers on horseback, cloaks blowing, carry lanterns toward the gate; banners of deep green and silver snap in the wind. Flocks of birds circle the spires, glowing runes trace the arch of the gate, and dark pine forests fill the valley below under drifting clouds.",
+  "w": 832,
+  "h": 1216,
+  "seed": 20261102
+ },
+ "scifi_orbital": {
+  "prompt": "Hard science-fiction concept art, photoreal render with cinematic wide-angle composition and crisp industrial detail. The interior of a vast orbital shipyard in Earth orbit: a half-built cargo starship sits in a cradle of scaffolding and robotic arms, its hull panels partly open to show ribbed framing, cables and glowing blue reactor coils. Welding sparks shower from drones. Through the enormous curved window behind it the night side of Earth glows with city lights and a thin blue atmosphere at the limb. Engineers in white pressure suits with orange stripes stand on a gantry in the foreground beside stencilled hazard markings and the serial number \"KX-7 HELIOS\" painted on a hull plate. Cool white floodlights, deep shadows, faint haze.",
+  "w": 1344,
+  "h": 768,
+  "seed": 20261102
  }
 }
