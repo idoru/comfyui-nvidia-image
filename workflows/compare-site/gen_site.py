@@ -47,7 +47,9 @@ NAV = [("index.html", "Overview"),
        ("ming.html", "Ming-Image design + layers"),
        ("birefnet.html", "BiRefNet-v2 background removal"),
        ("pan2.html", "PAN2 / FastPAN2"),
-       ("wananimate2.html", "Wan-Animate-2")]
+       ("wananimate2.html", "Wan-Animate-2"),
+       ("tatami.html", "Comfy Tatami PBR materials"),
+       ("pfp.html", "Profile pics")]
 
 CSS = """
 :root { --bg:#f6f6f4; --card:#fff; --ink:#1b1b1b; --mute:#666; --line:#ddd; --good:#1a7f37; --bad:#b42318; --accent:#2f5bd3; }
@@ -59,7 +61,7 @@ h1 { margin:0 0 4px; font-size:24px }
 .lede { color:var(--mute); margin:0 0 20px; max-width:980px }
 section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:0 0 24px; }
 h2 { margin:0 0 8px; font-size:19px } h2 code, h3 code { font-size:12px; color:var(--mute) }
-h3 { margin:0 0 4px; font-size:15px } .sub { margin:0 0 8px; color:var(--mute); font-size:12px }
+h3 { margin:0 0 4px; font-size:15px } h3.steps { margin:14px 0 6px; font-size:13px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em } .sub { margin:0 0 8px; color:var(--mute); font-size:12px }
 details pre { white-space:pre-wrap; font-size:13px; background:var(--bg); padding:10px; border-radius:6px }
 .grid { display:grid; grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)); gap:12px }
 @media (max-width:900px) { .grid { grid-template-columns:1fr } }
@@ -171,9 +173,12 @@ def h3prec():
     src = {"h3prec": json.load(open(H3P_RES)),
            "hyperflow": json.load(open(os.path.join(NM, "hyperflow", "results.json")))}
     where = {c[0]: c[1] for c in H3P_CFG}
+    steps_f = os.path.join(NM, "h3prec", "results_steps.json")  # bench_precision.py --steps 40,50, all four checkpoints
+    steps_res = json.load(open(steps_f)) if os.path.exists(steps_f) else {}
+    STEPS = sorted({v["steps"] for v in steps_res.values() if v.get("status") == "success" and "config" in v})
 
-    def get(cfg, sid):
-        v = src[where[cfg]].get("%s/%s" % (cfg, sid))
+    def get(cfg, sid, steps=20):
+        v = steps_res.get("%s/%s@%d" % (cfg, sid, steps)) if steps != 20 else src[where[cfg]].get("%s/%s" % (cfg, sid))
         return v if v and v.get("status") == "success" else None
 
     cache_f = os.path.join(NM, "h3prec", "psnr.json")
@@ -189,6 +194,15 @@ def h3prec():
             if key not in cache:
                 cache[key] = psnr(v["outputs"][0], ref["outputs"][0])
             dist[key] = cache[key]
+        for n in STEPS:  # at more steps, against the original bf16 at the same step count
+            ref = get("h3_bf16", s[0], n)
+            for cfg, _, _, _ in H3P_CFG[1:]:
+                v = get(cfg, s[0], n)
+                key = "%s/%s@%d" % (cfg, s[0], n)
+                if ref and v:
+                    if key not in cache:
+                        cache[key] = psnr(v["outputs"][0], ref["outputs"][0])
+                    dist[key] = cache[key]
     json.dump(cache, open(cache_f, "w"), indent=1)
 
     groups, peak, pgroups = {}, {}, {}
@@ -197,10 +211,10 @@ def h3prec():
             v = get(cfg, s[0])
             if not v:
                 continue
-            res = "hd" if s[0].startswith("hd_") else ("img" if "sarychev" in s[0] else "t2v")
+            res = scene_group(s[0])
             groups.setdefault((cfg, res), []).append(v["exec_s"])
             peak[cfg] = max(peak.get(cfg, 0), v["peak_vram_mib"])
-            if dist.get("%s/%s" % (cfg, s[0])) is not None:
+            if res != "style" and dist.get("%s/%s" % (cfg, s[0])) is not None:
                 pgroups.setdefault(cfg, []).append(dist["%s/%s" % (cfg, s[0])])
     m = {k: st.mean(v) for k, v in groups.items()}
 
@@ -226,6 +240,34 @@ def h3prec():
              '<th>first run<br>(cold, model load)</th><th>peak VRAM<br>(whole GPU)</th><th>PSNR vs original<br>(mean over clips)</th>'
              '</tr></thead><tbody>%s</tbody></table></div>' % "".join(rows))
 
+    steps_table = ""
+    if STEPS:
+        def mean_of(cfg, n, what):
+            xs = []
+            for s in h3pb.SCENES:
+                if scene_group(s[0]) != "t2v":
+                    continue
+                v, key = get(cfg, s[0], n), "%s/%s" % (cfg, s[0]) + ("@%d" % n if n != 20 else "")
+                if what == "time" and v:
+                    xs.append(v["exec_s"])
+                elif what == "psnr" and dist.get(key) is not None:
+                    xs.append(dist[key])
+            return st.mean(xs) if xs else None
+        srows = []
+        for cfg, _, name, sub in H3P_CFG:
+            cells = []
+            for n in [20] + STEPS:
+                t, p = mean_of(cfg, n, "time"), mean_of(cfg, n, "psnr")
+                cells.append('<td class="n">%s</td><td class="n">%s</td>' % (
+                    "%.1f s" % t if t else "—", "reference" if cfg == "h3_bf16" else ("%.1f dB" % p if p else "—")))
+            srows.append("<tr><th>%s</th>%s</tr>" % (name, "".join(cells)))
+        steps_table = ('<h2 id="steps">20 vs %s sampling steps</h2><p class="sub">Text &rarr; video at 864&times;480, the seven '
+                       'prompts, warm runs. PSNR is against the original bf16 at the same step count. Every clip below has '
+                       'rows for each step count.</p>%s'
+                       '<div class="wrap"><table class="summary"><thead><tr><th>checkpoint</th>%s</tr></thead><tbody>%s</tbody></table></div>'
+                       % (" and ".join(map(str, STEPS)), note("h3p:steps") and '<p class="verdict">%s</p>' % note("h3p:steps"),
+                          "".join('<th colspan="2">%d steps<br>time · PSNR</th>' % n for n in [20] + STEPS), "".join(srows)))
+
     secs = []
     for s in h3pb.SCENES:
         sid = s[0]
@@ -239,6 +281,20 @@ def h3prec():
             extra = "" if d is None else ' · <span class="mute">%.1f dB vs original</span>' % d
             cols.append('<div class="clip"><h3>%s</h3><p class="sub">%s</p><video src="%s" controls loop muted playsinline preload="metadata"></video>'
                         '<ul><li><b>%s</b>%s</li></ul></div>' % (name, sub, rel, fmt_s(v["exec_s"]), extra))
+        rows = []
+        for n in STEPS:
+            sc = []
+            for cfg, _, name, sub in H3P_CFG:
+                v = get(cfg, sid, n)
+                if not v:
+                    continue
+                rel = link(v["outputs"][0], "v/h3p/%s_%s_s%d.mp4" % (sid, cfg, n))
+                d = dist.get("%s/%s@%d" % (cfg, sid, n))
+                extra = "" if d is None else ' · <span class="mute">%.1f dB vs original</span>' % d
+                sc.append('<div class="clip"><h3>%s</h3><video src="%s" controls loop muted playsinline preload="metadata"></video>'
+                          '<ul><li><b>%s</b>%s</li></ul></div>' % (name, rel, fmt_s(v["exec_s"]), extra))
+            if sc:
+                rows.append('<h3 class="steps">%d steps</h3><div class="grid" style="--cols:%d">%s</div>' % (n, min(len(sc), 4), "".join(sc)))
         inputs = ""
         if s[4]:
             ims = [(s[4], "first frame")] + ([(s[5], "last frame")] if s[5] else [])
@@ -247,11 +303,12 @@ def h3prec():
                 % (link(os.path.join(REPO, "workflows", "minimax-h3", "assets", f), "in/" + f), cap) for f, cap in ims)
         secs.append('<section id="%s"><h2>%s <code>%dx%d · 124 frames · seed %d</code></h2>%s'
                     '<details><summary class="sub">prompt</summary><pre>%s</pre></details>%s'
-                    '<div class="grid" style="--cols:%d">%s</div></section>'
+                    '%s<div class="grid" style="--cols:%d">%s</div>%s</section>'
                     % (sid, HF_TITLES[sid], s[2], s[3], h3pb.SEED, note("h3p:" + sid) and '<p class="verdict">%s</p>' % note("h3p:" + sid),
-                       html.escape(s[1]), inputs, min(len(cols), 4), "".join(cols)))
+                       html.escape(s[1]), inputs, '<h3 class="steps">20 steps</h3>' if rows else "",
+                       min(len(cols), 4), "".join(cols), "".join(rows)))
     body = ("<h1>MiniMax-H3: original bf16 vs pruned vs int8</h1><p class=\"lede\">%s</p>%s%s%s"
-            % (note("h3p:lede"), table, note("h3p:verdict"), "".join(secs)))
+            % (note("h3p:lede"), table, note("h3p:verdict") + steps_table, "".join(secs)))
     page("H3 original vs pruned vs int8", body, "h3prec.html")
 
 
@@ -267,7 +324,20 @@ HF_TITLES = {"ocean": "Ocean wave (short prompt)", "cafe": "Café conversation",
              "drummer": "Jazz drummer solo", "i2v_sarychev": "Sarychev eruption, push-in (image → video)",
              "flf2v_sarychev": "Sarychev eruption (first + last frame → video)",
              "hd_crosswalk": "Crosswalk crowd · 1344×768", "hd_fox": "Fox dives into snow · 1344×768",
-             "hd_wok": "Flaming wok toss · 1344×768"}
+             "hd_wok": "Flaming wok toss · 1344×768",
+             "anime": "Style · anime: bicycle down to the sea", "surreal": "Style · surreal: piano in the desert",
+             "fantasy": "Style · fantasy: knight and rune arch", "scifi": "Style · sci-fi: starship lift-off"}
+# style-coverage scenes (hyperflow bench PROMPTS) get their own sections but stay out of the
+# timing / PSNR means, so the summary tables keep describing the original 7 + 2 + 3 runs
+STYLE_SCENES = ("anime", "surreal", "fantasy", "scifi")
+
+
+def scene_group(sid):
+    if sid.startswith("hd_"):
+        return "hd"
+    if "sarychev" in sid:
+        return "img"
+    return "style" if sid in STYLE_SCENES else "t2v"
 
 
 def hyperflow():
@@ -282,7 +352,7 @@ def hyperflow():
     for k, v in r.items():
         if "_cold" in k:
             continue
-        res = "hd" if v["scene"].startswith("hd_") else ("img" if "sarychev" in v["scene"] else "t2v")
+        res = scene_group(v["scene"])
         groups.setdefault((v["config"], res), []).append(v["exec_s"])
     m = {k: st.mean(v) for k, v in groups.items()}
     peak = {}
@@ -346,7 +416,9 @@ PI_CFG = [("h3_bf16", "h3prec", "MiniMax-H3 · original bf16", "unpruned release
           ("pi4", "pih3", "pi-H3 · 4 steps", "DWD adapter · Spark-Attn · no VAE decode"),
           ("pi2", "pih3", "pi-H3 · 2 steps", "DWD adapter · Spark-Attn · no VAE decode"),
           ("pi2_vae", "pih3", "pi-H3 · 2 steps · VAE", "non-DWD adapter · Spark-Attn · VAE decode"),
-          ("pi2_dense", "pih3", "pi-H3 · 2 steps · dense", "DWD adapter · dense attention")]
+          ("pi2_dense", "pih3", "pi-H3 · 2 steps · dense", "DWD adapter · dense attention"),
+          ("pi4_native", "pih3", "pi-H3 · 4 steps · 0.48.0", "DWD adapter · core spark-attn (the Spark-H3 node fails on 0.48.0)"),
+          ("pi2_native", "pih3", "pi-H3 · 2 steps · 0.48.0", "DWD adapter · core spark-attn (the Spark-H3 node fails on 0.48.0)")]
 
 
 def pih3():
@@ -367,7 +439,7 @@ def pih3():
             v = get(cfg, s[0])
             if not v or v.get("status") != "success":
                 continue
-            res = "hd" if s[0].startswith("hd_") else ("img" if "sarychev" in s[0] else "t2v")
+            res = scene_group(s[0])
             groups.setdefault((cfg, res), []).append(v["exec_s"])
             peak[cfg] = max(peak.get(cfg, 0), v["peak_vram_mib"])
     m = {k: st.mean(v) for k, v in groups.items()}
@@ -754,7 +826,38 @@ VUP_M = [("relayvsr_x2", "RelayVSR x2", "1 step + Flash decoder"),
          ("seedvr2_7b_sharp", "SeedVR2 7B sharp", "1 step · int8"),
          ("k6vsr_x2", "Kandinsky VSR 2.0", "2 evals / tile · latent upscaler · bf16")]
 # x4 has no other method yet; its own table, and a tile after the x2 ones
-VUP4_M = [("k6vsr_x4", "Kandinsky VSR 2.0 x4", "2 evals / tile · 4x latent upscaler · bf16")]
+VUP4_M = [("k6vsr_x4", "Kandinsky VSR 2.0 x4", "2 evals / tile · 4x latent upscaler · bf16"),
+          # 4K from 864x480: pre-resize then x4, vs x4 then resize (video_bench.py)
+          ("k6vsr_4k", "Kandinsky VSR 2.0 → 4K", "lanczos to 960×540 first, then x4 → 3840×2160"),
+          ("k6vsr_x4_lanczos4k", "Kandinsky x4 + lanczos → 4K", "the 3456×1920 x4 output, lanczos to 3840×2160")]
+
+
+# MiniMax-H3-Image 16 MP renders of the style prompts (2026-12), summarised apart from the original nine
+STYLE_STILLS = ("h3_anime_cel", "h3_surreal", "h3_fantasy", "h3_scifi")
+
+
+def fourk_crops(vr):
+    """1:1 crops (frame 60, the fox's face) of the two routes to 4K, next to a lanczos of the source."""
+    by = {x["method"]: x for x in vr if x["clip"] == "fox_00001_" and x["status"] == "success"}
+    if "k6vsr_4k" not in by or "k6vsr_x4_lanczos4k" not in by:
+        return ""
+    crop = "select=eq(n\\,60),%scrop=720:720:1260:700"
+    cells = [(os.path.join(NM, "hyperflow", "flash6", "fox_00001_.mp4"), "scale=3840:2160:flags=lanczos,", "src",
+              "Source, lanczos to 4K", "864×480 → 3840×2160")]
+    for m, sub in (("k6vsr_x4_lanczos4k", "x4 (3456×1920), then lanczos · %s"), ("k6vsr_4k", "lanczos to 960×540, then x4 · %s")):
+        v = by[m]
+        cells.append((repo_path(v["out"]), "", m, dict((a, b) for a, b, _ in VUP4_M)[m], sub % fmt_s(v["exec_s"])))
+    figs = []
+    for src, pre, tag, name, sub in cells:
+        rel = "img/vup/fox_4k_crop_%s.png" % tag
+        dst = os.path.join(SITE, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
+            ffmpeg("-i", src, "-vf", crop % pre, "-frames:v", "1", dst)
+        figs.append('<figure style="margin:0"><img src="%s" alt="" style="width:100%%;display:block"><figcaption>%s'
+                    '<span class="sub" style="display:block">%s</span></figcaption></figure>' % (rel, name, sub))
+    return ('<h3>4K, two ways: 720×720 at 1:1, frame 60 of the fox</h3><div class="grid" style="--cols:3">%s</div>%s'
+            % ("".join(figs), note("up:video_4k")))
 
 
 def upscale():
@@ -766,10 +869,13 @@ def upscale():
         by[(x["factor"], m, x["image"])] = x
     images = sorted({x["image"] for x in rows})
 
-    def summary(f):
+    style = [im for im in images if im in STYLE_STILLS]
+    base = [im for im in images if im not in STYLE_STILLS]
+
+    def summary(f, names, label="images"):
         out = []
         for m, name, sub in UP_M[1:]:
-            xs = [v for (ff, mm, _), v in by.items() if ff == f and mm == m]
+            xs = [v for (ff, mm, im), v in by.items() if ff == f and mm == m and im in names]
             if not xs:
                 continue
             warm = [v["exec_s"] for v in xs if not v["first"]] or [v["exec_s"] for v in xs]
@@ -777,8 +883,8 @@ def upscale():
                        '<td class="n">%.2f s</td><td class="n">%s</td></tr>'
                        % (name, sub, st.mean(v["psnr"] for v in xs), st.mean(v["ssim"] for v in xs), st.median(warm),
                           gib(max(v["peak_vram_mib"] for v in xs))))
-        return ('<div class="wrap"><table class="summary"><thead><tr><th>x%d · %d images</th><th>PSNR vs GT</th><th>SSIM</th>'
-                '<th>warm time</th><th>peak VRAM</th></tr></thead><tbody>%s</tbody></table></div>' % (f, len(images), "".join(out)))
+        return ('<div class="wrap"><table class="summary"><thead><tr><th>x%d · %d %s</th><th>PSNR vs GT</th><th>SSIM</th>'
+                '<th>warm time</th><th>peak VRAM</th></tr></thead><tbody>%s</tbody></table></div>' % (f, len(names), label, "".join(out)))
 
     secs = []
     for f in (4, 2):
@@ -833,13 +939,15 @@ def upscale():
             if v:
                 sizes.append(v["size"].replace("x", "×"))
                 w, h = (int(n) // f for n in v["size"].split("x"))
+        if any(x["clip"] == c and x["method"] == "k6vsr_4k" and x["status"] == "success" for x in vr):
+            sizes.append("3840×2160")
         for m, mname, sub in VUP4_M:
             v = next((x for x in vr if x["clip"] == c and x["method"] == m and x["status"] == "success"), None)
             if not v:
                 continue
-            v4rows.append('<tr><th><a href="#v_%s">%s</a></th><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td>'
+            v4rows.append('<tr><th><a href="#v_%s">%s</a></th><td>%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td>'
                           '<td class="n">%.1f dB</td><td class="n">%.2f</td></tr>'
-                          % (name, name, v["size"].replace("x", "×"), fmt_s(v["exec_s"]), gib(v["peak_vram_mib"]),
+                          % (name, name, mname, v["size"].replace("x", "×"), fmt_s(v["exec_s"]), gib(v["peak_vram_mib"]),
                              v["fidelity_db"], v["flicker"]))
             cols.append('<div class="clip"><h3>%s</h3><p class="sub">%s</p><video src="%s" controls loop muted playsinline preload="metadata"></video>'
                         '<ul><li><b>%s</b> · fidelity %.1f dB · flicker %.2f</li></ul></div>'
@@ -850,13 +958,15 @@ def upscale():
     vtable = ('<div class="wrap"><table class="summary"><thead><tr><th>clip</th>%s</tr><tr><th></th>%s</tr></thead><tbody>%s</tbody></table></div>'
               % ("".join('<th colspan="3">%s</th>' % n for _, n, _ in VUP_M),
                  "<th>time</th><th>fidelity</th><th>flicker<br>vs lanczos</th>" * len(VUP_M), "".join(vrows)))
-    v4table = v4rows and ('<h2>Video (x4, Kandinsky VSR 2.0 only)</h2><div class="wrap"><table class="summary"><thead><tr><th>clip</th>'
+    v4table = v4rows and ('<h2>Video (x4 and 4K, Kandinsky VSR 2.0 only)</h2><div class="wrap"><table class="summary"><thead><tr><th>clip</th><th>method</th>'
                           '<th>output</th><th>time</th><th>peak VRAM*</th><th>fidelity</th><th>flicker<br>vs lanczos</th></tr></thead>'
-                          '<tbody>%s</tbody></table></div>%s' % ("".join(v4rows), note("up:video_x4")))
+                          '<tbody>%s</tbody></table></div>%s%s' % ("".join(v4rows), note("up:video_x4"), fourk_crops(vr)))
     body = ('<h1>Image and video upscaling: SeedVR2, RelayVSR, Kandinsky SR 2.0, PiD 1.5, ESRGAN</h1><p class="lede">%s</p>'
-            '<h2>Stills</h2>%s%s%s<h2>Video (x2)</h2>%s%s%s%s<h2>Stills, image by image</h2>%s'
-            % (note("up:lede"), summary(4), summary(2), note("up:verdict"), vtable, note("up:video_verdict"), v4table or "",
-               "".join(vsecs), "".join(secs)))
+            '<h2>Stills</h2>%s%s%s%s<h2>Video (x2)</h2>%s%s%s%s<h2>Stills, image by image</h2>%s'
+            % (note("up:lede"), summary(4, base), summary(2, base), note("up:verdict"),
+               style and ('<h2>Style stills: anime, surreal, fantasy, sci-fi</h2>%s%s%s'
+                          % (summary(4, style, "style stills"), summary(2, style, "style stills"), note("up:style_verdict"))) or "",
+               vtable, note("up:video_verdict"), v4table or "", "".join(vsecs), "".join(secs)))
     page("Image Upscaling", body, "upscale.html")
 
 
@@ -1128,11 +1238,16 @@ def index(ph, m048=()):
         "pan2.html": ("World-model video", "PAN2 and FastPAN2 from structured world-state captions", note("idx:pan2"),
                       ["m048/v/pan2_fast_kitchen_water.mp4", "m048/v/pan2_full_kitchen_water.mp4", "m048/v/pan2_fast_dominoes.mp4",
                        "m048/v/pan2_full_plaza_walk.mp4"]),
+        "tatami.html": ("Texture → PBR materials", "Comfy Tatami: basecolor, normal, height, roughness and AO from one texture, with a live 3D viewer",
+                        note("idx:tatami"), ["tatami/img/scifi_panels_thumb.jpg", "tatami/img/scifi_panels_normal.jpg",
+                                             "tatami/img/dragon_scales_thumb.jpg", "tatami/img/dragon_scales_height.jpg"]),
         "wananimate2.html": ("Character animation", "Wan-Animate-2: LoRA vs distilled", note("idx:wan"),
                              ["m048/v/wan_lora_mech_girl.mp4", "m048/v/wan_distill_doll.mp4", "m048/v/wan_lora_raincoat_girl.mp4",
                               "m048/v/wan_distill_suit_man.mp4"]),
     }
-    cards = [(h,) + new[h] for h in ("ideogram46.html", "ming.html", "birefnet.html", "pan2.html", "wananimate2.html") if h in m048] + cards
+    cards = [(h,) + new[h] for h in ("tatami.html", "ideogram46.html", "ming.html", "birefnet.html", "pan2.html", "wananimate2.html") if h in m048] + cards
+    if "pfp.html" in m048:
+        cards.insert(0, PFP_CARD)
     body = ('<h1>New Models on RTX PRO 6000 Blackwell</h1><p class="lede">%s</p><div class="cards">%s</div>'
             '<section><h2>How to read these pages</h2>%s</section><section><h2>Setup</h2>%s</section>'
             % (note("idx:lede"),
@@ -1159,6 +1274,10 @@ if __name__ == "__main__":
             legacy(p)
     import gen_m048  # ComfyUI 0.48.0 round; its pages, and the Direct3D-V3 section threed() adds
     M048 = gen_m048.build(sys.modules[__name__])
+    import gen_tatami  # ComfyUI 0.49.2: Comfy Tatami
+    M048 += gen_tatami.build(sys.modules[__name__])
+    import gen_pfp  # profile-picture chooser (workflows/pfp)
+    M048 += gen_pfp.build(sys.modules[__name__])
     for fn, res in ((regen2k, "regen2k/results.json"), (upscale, "upscale/upscale_results.json"), (longcat, "longcat/results.json"), (threed, "3d/results.json")):
         if os.path.exists(os.path.join(NM, res)):
             fn()
