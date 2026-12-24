@@ -1,4 +1,4 @@
-FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS base
+FROM nvidia/cuda:13.5.1-devel-ubuntu24.04 AS base
 #Set compute capability accordingly.
 #  8.0 e.g. A100.
 #  8.6 e.g. 3090.
