@@ -19,6 +19,12 @@ checkpoint that has most left; each load gets its own cold run). Only clips that
 repeated: the four style prompts are original bf16 and pruned int8 only.
 Results go to $OUT/results_steps.json as "<config>/<scene>@<steps>", so the 20-step results that the
 other pages read are untouched. A checkpoint is not loaded while the host has under 20 GiB available.
+
+    python3 bench_precision.py --steps 40,50 --liteca
+
+repeats the text-to-video scenes at those step counts with LiteCa feature caching (nodes/liteca_h3,
+the paper's MiniMax-H3 setting: rank 3, full compute on steps 0-7 and every 5th step after, TTC),
+into $OUT/results_liteca.json with the same keys. Needs the LiteCaH3 node on both lanes.
 """
 import argparse
 import importlib.util
@@ -53,11 +59,11 @@ STEP_CONFIGS = dict(CONFIGS, h3=h3.UNET_FL2VA)
 INPUTS = ("h3_i2v_sarychev_704x576.png", "h3_flf2v_sarychev_pushin_704x576.png")
 
 
-def make(cfg, scene, prefix, steps=20):
+def make(cfg, scene, prefix, steps=20, liteca=None):
     sid, prompt, w, hgt, first, last, _ = scene
     return h3.build(prompt, SEED, width=w, height=hgt, length=124, steps=steps,
                     filename_prefix=prefix, mode="i2v" if first else "t2v",
-                    first_frame=first, last_frame=last, unet=STEP_CONFIGS[cfg])
+                    first_frame=first, last_frame=last, unet=STEP_CONFIGS[cfg], liteca=liteca)
 
 
 def main():
@@ -66,6 +72,9 @@ def main():
     ap.add_argument("--scenes", default=None, help="comma list of scene ids")
     ap.add_argument("--out", default=os.path.join(RESULTS, "h3prec"))
     ap.add_argument("--steps", default=None, help="comma list of step counts: run those for all four checkpoints")
+    ap.add_argument("--liteca", action="store_true",
+                    help="with --steps: sample with LiteCa feature caching (nodes/liteca_h3, paper's H3 setting); "
+                         "text-to-video scenes only, results in results_liteca.json")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     if a.steps:
@@ -113,10 +122,13 @@ def mem_available_gib():
 
 
 def steps_main(a, step_list):
-    resf = os.path.join(a.out, "results_steps.json")
+    resf = os.path.join(a.out, "results_liteca.json" if a.liteca else "results_steps.json")
+    liteca = {} if a.liteca else None
+    sub = "s%dlc" if a.liteca else "s%d"
     results = json.load(open(resf)) if os.path.exists(resf) else {}
     lock = threading.Lock()
-    scenes = [s for s in SCENES if not a.scenes or s[0] in a.scenes.split(",")]
+    scenes = [s for s in SCENES if (not a.scenes or s[0] in a.scenes.split(","))
+              and not (a.liteca and (s[4] or s[5]))]  # LiteCa-H3 is text-to-video only
     only = a.only.split(",") if a.only else None
 
     def save(key, r, line):
@@ -162,7 +174,7 @@ def steps_main(a, step_list):
                 c.free()
                 while mem_available_gib() < 20:  # the other lane may be loading a 60 GiB checkpoint
                     time.sleep(10)
-                wf = make(cfg, s, "newmodels/h3prec/s%d/_cold/%s_%s_lane%d" % (st, cfg, s[0], n), st)
+                wf = make(cfg, s, "newmodels/h3prec/%s/_cold/%s_%s_lane%d" % (sub % st, cfg, s[0], n), st, liteca)
                 wf["15"]["inputs"]["noise_seed"] = SEED + 1
                 wf["104"]["inputs"]["prompt"] = "Warm-up shot: " + wf["104"]["inputs"]["prompt"]
                 r = c.run(wf)
@@ -170,7 +182,7 @@ def steps_main(a, step_list):
                 save("%s/_cold@%d/lane%d" % (cfg, st, n), r, "COLD lane %d %-15s %3d steps %-15s %s exec=%ss" % (
                     n, cfg, st, s[0], r["status"], r["exec_s"]))
                 loaded = cfg
-            r = c.run(make(cfg, s, "newmodels/h3prec/s%d/%s/%s" % (st, cfg, s[0]), st))
+            r = c.run(make(cfg, s, "newmodels/h3prec/%s/%s/%s" % (sub % st, cfg, s[0]), st, liteca))
             r.update(scene=s[0], config=cfg, steps=st, width=s[2], height=s[3], lane=n)
             save("%s/%s@%d" % (cfg, s[0], st), r, "lane %d %-15s %3d steps %-15s %s exec=%ss peak=%s %s" % (
                 n, cfg, st, s[0], r["status"], r["exec_s"], r["peak_vram_mib"], r.get("error") or ""))
