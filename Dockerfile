@@ -220,6 +220,9 @@ RUN cd /home/ubuntu/ComfyUI/custom_nodes && . /home/ubuntu/venv/bin/activate && 
 RUN . /home/ubuntu/venv/bin/activate && \
   cd /home/ubuntu/ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation && python install.py
 
+# Nodes kept in this repo (nodes/): LiteCa-H3, LiteCa feature caching for the native MiniMax-H3.
+# Pure PyTorch, no extra requirements; see nodes/liteca_h3/VENDORED.md.
+COPY --chown=ubuntu:ubuntu nodes/liteca_h3 /home/ubuntu/ComfyUI/custom_nodes/liteca_h3
 
 ENV PORT=8188
 ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True

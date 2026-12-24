@@ -1,0 +1,10 @@
+LiteCa: Memory-Efficient Feature Caching for Diffusion Acceleration
+Copyright 2026 Mian-Heng Shan
+
+Repository: https://github.com/samynhn/LiteCa
+
+The optional Diffusers CacheMixin integration patch is based on
+Hugging Face Diffusers v0.43.0. The upstream file carries the notice:
+Copyright 2026 The HuggingFace Team. All rights reserved.
+Upstream source:
+https://github.com/huggingface/diffusers/blob/v0.43.0/src/diffusers/models/cache_utils.py

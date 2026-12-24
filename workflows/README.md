@@ -60,6 +60,9 @@ in full; the other two are written as differences from it. i2v adds a still on t
 optional `first_frame` (or `last_frame`) and needs no extra model. r2v is the odd one — a
 **different checkpoint**, `ref2va` rather than `fl2va`, which does not co-reside with it.
 
+For t2v, the `LiteCaH3` node makes 40 or 50 steps 2.4–2.9× faster: 56 s for 50 steps at 864x480,
+versus 64 s for plain 20 steps ([details](minimax-h3/minimax_h3_t2v.md#liteca-4050-steps-in-less-time-than-20)).
+
 ### LTX-2.5 IC-LoRA — conditioned and controlled generation
 
 Six task adapters on the same LTX-2.5 base. Each takes a reference — a video, a still, a mask, a

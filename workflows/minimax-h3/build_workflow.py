@@ -41,7 +41,7 @@ def build(prompt, seed, width=864, height=480, length=124, steps=20,
           filename_prefix="video/MiniMax_H3", mode="t2v",
           first_frame=None, last_frame=None,
           ref_images=(), ref_videos=(), ref_audios=(),
-          ref_video_audio=False, ref_image_size="match", unet=None, sol="off"):
+          ref_video_audio=False, ref_image_size="match", unet=None, sol="off", liteca=None):
     if mode not in ("t2v", "i2v", "r2v"):
         raise ValueError("mode must be t2v, i2v or r2v")
     if sol not in ("off", "exact", "sol"):
@@ -51,6 +51,11 @@ def build(prompt, seed, width=864, height=480, length=124, steps=20,
     # ComfyUI-Sol-H3 patches the MODEL between the loader and its consumers:
     # "exact" is the exact affine-fusion runtime, "sol" adds approximate Sol-Attn.
     model = ["6", 0] if sol == "off" else ["7", 0]
+    # LiteCa feature caching (nodes/liteca_h3): a dict of LiteCaH3 inputs, {} for the paper's H3 defaults.
+    if liteca is not None:
+        if mode != "t2v" or sol != "off":
+            raise ValueError("liteca supports t2v without Sol-H3")
+        model = ["8", 0]
 
     wf = {
         "6": {"class_type": "UNETLoader",
@@ -82,6 +87,11 @@ def build(prompt, seed, width=864, height=480, length=124, steps=20,
                           "format": "auto", "codec": "auto"}},
     }
 
+    if liteca is not None:
+        wf["8"] = {"class_type": "LiteCaH3",
+                   "inputs": {"model": ["6", 0], **{"gate_rank": 3, "warmup_steps": 8, "refresh_interval": 5,
+                                                    "forecast": "taylor", "max_order": 1, "correction": "ttc",
+                                                    **liteca}}}
     if sol == "exact":
         wf["7"] = {"class_type": "SolH3Exact", "inputs": {"model": ["6", 0]}}
     elif sol == "sol":

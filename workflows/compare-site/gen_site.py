@@ -179,6 +179,13 @@ def h3prec():
     steps_f = os.path.join(NM, "h3prec", "results_steps.json")  # bench_precision.py --steps 40,50, all four checkpoints
     steps_res = json.load(open(steps_f)) if os.path.exists(steps_f) else {}
     STEPS = sorted({v["steps"] for v in steps_res.values() if v.get("status") == "success" and "config" in v})
+    lc_f = os.path.join(NM, "h3prec", "results_liteca.json")  # bench_precision.py --steps 40,50 --liteca
+    lc_res = json.load(open(lc_f)) if os.path.exists(lc_f) else {}
+    LC_STEPS = sorted({v["steps"] for v in lc_res.values() if v.get("status") == "success" and "config" in v})
+
+    def get_lc(cfg, sid, steps):
+        v = lc_res.get("%s/%s@%d" % (cfg, sid, steps))
+        return v if v and v.get("status") == "success" else None
 
     def get(cfg, sid, steps=20):
         v = steps_res.get("%s/%s@%d" % (cfg, sid, steps)) if steps != 20 else src[where[cfg]].get("%s/%s" % (cfg, sid))
@@ -202,6 +209,21 @@ def h3prec():
             for cfg, _, _, _ in H3P_CFG[1:]:
                 v = get(cfg, s[0], n)
                 key = "%s/%s@%d" % (cfg, s[0], n)
+                if ref and v:
+                    if key not in cache:
+                        cache[key] = psnr(v["outputs"][0], ref["outputs"][0])
+                    dist[key] = cache[key]
+        for n in LC_STEPS:  # LiteCa against the same checkpoint's full computation at the same step count
+            for cfg, _, _, _ in H3P_CFG:
+                v, ref = get_lc(cfg, s[0], n), get(cfg, s[0], n)
+                key = "%s/%s@%dlc" % (cfg, s[0], n)
+                if ref and v:
+                    if key not in cache:
+                        cache[key] = psnr(v["outputs"][0], ref["outputs"][0])
+                    dist[key] = cache[key]
+            for cfg, _, _, _ in H3P_CFG:  # and plain 20 steps against the same full run, for scale
+                v, ref = get(cfg, s[0]), get(cfg, s[0], n)
+                key = "%s/%s@20v%d" % (cfg, s[0], n)
                 if ref and v:
                     if key not in cache:
                         cache[key] = psnr(v["outputs"][0], ref["outputs"][0])
@@ -271,6 +293,46 @@ def h3prec():
                        % (" and ".join(map(str, STEPS)), note("h3p:steps") and '<p class="verdict">%s</p>' % note("h3p:steps"),
                           "".join('<th colspan="2">%d steps<br>time · PSNR</th>' % n for n in [20] + STEPS), "".join(srows)))
 
+    lc_table = ""
+    if LC_STEPS:
+        def lc_mean(xs):
+            xs = [x for x in xs if x is not None]
+            return st.mean(xs) if xs else None
+        t2v = [s[0] for s in h3pb.SCENES if scene_group(s[0]) == "t2v"]
+        lrows = []
+        for cfg, _, name, sub in H3P_CFG:
+            cells = []
+            for n in LC_STEPS:
+                pairs = [(get(cfg, sid, n), get_lc(cfg, sid, n)) for sid in t2v]
+                pairs = [(f, c) for f, c in pairs if f and c]
+                if not pairs:
+                    cells.append('<td class="n mute">—</td>' * 4)
+                    continue
+                full, lc = st.mean(f["exec_s"] for f, _ in pairs), st.mean(c["exec_s"] for _, c in pairs)
+                p = lc_mean(dist.get("%s/%s@%dlc" % (cfg, sid, n)) for sid in t2v)
+                cells.append('<td class="n">%.1f s</td><td class="n">%.1f s</td><td class="good">%.2f×</td><td class="n">%s</td>'
+                             % (full, lc, full / lc, "%.1f dB" % p if p else "—"))
+            p20 = lc_mean(dist.get("%s/%s@20v%d" % (cfg, sid, LC_STEPS[-1])) for sid in t2v)
+            t20 = lc_mean(get(cfg, sid)["exec_s"] if get(cfg, sid) else None for sid in t2v)
+            pk = max([v["peak_vram_mib"] for sid in t2v for v in [get_lc(cfg, sid, n) for n in LC_STEPS] if v] or [0])
+            pf = max([v["peak_vram_mib"] for sid in t2v for v in [get(cfg, sid, n) for n in LC_STEPS] if v] or [0])
+            lrows.append("<tr><th>%s</th>%s<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s → %s</td></tr>"
+                         % (name, "".join(cells), "%.1f s" % t20 if t20 else "—", "%.1f dB" % p20 if p20 else "—",
+                            gib(pf) if pf else "—", gib(pk) if pk else "—"))
+        lc_table = ('<h2 id="liteca">LiteCa feature caching at %s steps</h2><p class="sub">'
+                    '<a href="https://arxiv.org/abs/2612.06318">LiteCa</a> (training-free, ICLR 2027) with the paper\'s MiniMax-H3 '
+                    'setting: steps 0&ndash;7 and every fifth step after are computed in full, the others are forecast from those '
+                    'anchors (rank-3 gate basis, first-order Taylor, test-time correction): 14 of 40 and 16 of 50 steps run the '
+                    'transformer. Ported to ComfyUI\'s native H3 in <code>nodes/liteca_h3</code>. Text &rarr; video at 864&times;480, '
+                    'the seven prompts, warm runs; PSNR is each LiteCa clip against the <i>same checkpoint</i> computed in full at the '
+                    'same step count, and the last PSNR column is plain 20 steps against that full %d-step run, for scale.</p>%s'
+                    '<div class="wrap"><table class="summary"><thead><tr><th>checkpoint</th>%s<th>20 steps<br>full</th>'
+                    '<th>20 steps<br>PSNR vs full %d</th><th>peak VRAM<br>full → LiteCa</th></tr></thead><tbody>%s</tbody></table></div>'
+                    % (" and ".join(map(str, LC_STEPS)), LC_STEPS[-1],
+                       note("h3p:liteca") and '<p class="verdict">%s</p>' % note("h3p:liteca"),
+                       "".join('<th colspan="4">%d steps<br>full · LiteCa · speed-up · PSNR</th>' % n for n in LC_STEPS),
+                       LC_STEPS[-1], "".join(lrows)))
+
     secs = []
     for s in h3pb.SCENES:
         sid = s[0]
@@ -298,6 +360,21 @@ def h3prec():
                           '<ul><li><b>%s</b>%s</li></ul></div>' % (name, rel, fmt_s(v["exec_s"]), extra))
             if sc:
                 rows.append('<h3 class="steps">%d steps</h3><div class="grid" style="--cols:%d">%s</div>' % (n, min(len(sc), 4), "".join(sc)))
+            lc = []
+            for cfg, _, name, sub in H3P_CFG:
+                v = get_lc(cfg, sid, n) if n in LC_STEPS else None
+                if not v:
+                    continue
+                rel = link(v["outputs"][0], "v/h3p/%s_%s_s%dlc.mp4" % (sid, cfg, n))
+                d, full = dist.get("%s/%s@%dlc" % (cfg, sid, n)), get(cfg, sid, n)
+                extra = "" if d is None else ' · <span class="mute">%.1f dB vs full %d</span>' % (d, n)
+                if full:
+                    extra += ' · <span class="good">%.2f×</span>' % (full["exec_s"] / v["exec_s"])
+                lc.append('<div class="clip"><h3>%s</h3><video src="%s" controls loop muted playsinline preload="metadata"></video>'
+                          '<ul><li><b>%s</b>%s</li></ul></div>' % (name, rel, fmt_s(v["exec_s"]), extra))
+            if lc:
+                rows.append('<h3 class="steps">%d steps · LiteCa</h3><div class="grid" style="--cols:%d">%s</div>'
+                            % (n, min(len(lc), 4), "".join(lc)))
         inputs = ""
         if s[4]:
             ims = [(s[4], "first frame")] + ([(s[5], "last frame")] if s[5] else [])
@@ -311,7 +388,7 @@ def h3prec():
                        html.escape(s[1]), inputs, '<h3 class="steps">20 steps</h3>' if rows else "",
                        min(len(cols), 4), "".join(cols), "".join(rows)))
     body = ("<h1>MiniMax-H3: original bf16 vs pruned vs int8</h1><p class=\"lede\">%s</p>%s%s%s"
-            % (note("h3p:lede"), table, note("h3p:verdict") + steps_table, "".join(secs)))
+            % (note("h3p:lede"), table, note("h3p:verdict") + steps_table + lc_table, "".join(secs)))
     page("H3 original vs pruned vs int8", body, "h3prec.html")
 
 

@@ -74,7 +74,7 @@ Ordered by impact.
 | **`seed`** | `15` (`noise_seed`) | — | Large variance in composition *and in how much motion you get*. Cheapest knob — sample several before touching anything else. |
 | **`width`/`height`** | `104` | 864x480 | Native canvas is a **768 px short edge, capped at 1344x768, multiples of 32**. Ladder: 0.4 MP→864x480, 0.6→1056x608, 0.8→1216x672, 0.98→**1344x768 (native cap)**. Beyond ~1 MP you are extrapolating. |
 | **`length`** | `104` | 124 | **Must satisfy `length % 17 == 5`** — 39, 56, 124, 175, 243, 362. The API enforces `step: 17`, min 5, max 3600. Trained range is ~124–362 (≈5 s to ≈15 s at 24 fps). Use `--seconds` and let the script snap it. |
-| **`steps`** | `9` (`BasicScheduler`) | 20 | Linear time cost. 4-step previews produce valid (rougher) clips — use them for prompt iteration. 40/50 steps (measured on all `h3prec` scenes, `bench_precision.py --steps 40,50`) re-block some shots and sharpen fine detail slightly, but fix no visible 20-step defect. |
+| **`steps`** | `9` (`BasicScheduler`) | 20 | Linear time cost. 4-step previews produce valid (rougher) clips — use them for prompt iteration. 40/50 steps (measured on all `h3prec` scenes, `bench_precision.py --steps 40,50`) re-block some shots and sharpen fine detail slightly, but fix no visible 20-step defect. With [LiteCa](#liteca-4050-steps-in-less-time-than-20) they cost less than plain 20 steps. |
 | `sampler_name` | `17` | `res_multistep` | The template's choice. Deviate deliberately. |
 | `scheduler` | `9` | `simple` | `sgm_uniform`, `karras`, `beta`, … |
 | `denoise` | `9` | 1.0 | Leave at 1.0 for pure t2v. |
@@ -92,6 +92,34 @@ sampling half of the graph.
 negative prompt was measured **inert at its default cfg 1.0** — see the
 [workflow index](../README.md#choosing-between-them). Treat both models as having no working
 negative prompt at tuned settings.
+
+### LiteCa: 40–50 steps in less time than 20
+
+The image ships `LiteCaH3` ("LiteCa feature cache (MiniMax-H3)", `nodes/liteca_h3`). It is a training-free
+[feature cache](https://arxiv.org/abs/2612.06318). Steps 0–7 and every fifth step after them run the transformer,
+and the other steps are forecast from those anchors, so 14 of 40 and 16 of 50 steps are computed. Put it between
+`UNETLoader` and the guider, or let the bench build it for you: `build_workflow.build(..., liteca={})`.
+
+Measured on the default pruned int8 checkpoint, averaged over the `h3prec` scenes (warm runs):
+
+| | 20 steps | 40 steps | 40 + LiteCa | 50 steps | 50 + LiteCa |
+|---|---|---|---|---|---|
+| 864x480, 124f | 63.7 s | 121.1 s | **50.9 s** | 149.6 s | **56.0 s** |
+| 1344x768, 124f | 249 s | 485 s | **186 s** | 603 s | **211 s** |
+| PSNR vs the full 40 / 50-step run | 19.1 / 18.9 dB | — | 23.2 dB | — | 22.6 dB |
+
+LiteCa at 40 or 50 steps was faster than the plain 20-step run on all 96 benchmark clips, and closer to the
+full-step result than plain 20 steps in 91 of them. Clips keep the full run's shot. Busy scenes, such as the
+crosswalk crowd, differ in small details. Peak VRAM rises by about 10 GiB at 864x480 and 16 GiB at 1344x768.
+Side by side: [`bench_precision.py --steps 40,50 --liteca`](bench_precision.py), shown on the comparison
+site's `h3prec` page.
+
+Limits, which the node checks and stops on:
+
+- text → video only, with no keyframes, references or masks;
+- one model call per step: CFG 1 (`BasicGuider`) and a one-evaluation sampler such as
+  `res_multistep` or `euler`;
+- batch 1, and no PDD (few-step distilled) heads.
 
 ---
 
