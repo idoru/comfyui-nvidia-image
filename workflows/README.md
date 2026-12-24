@@ -108,6 +108,8 @@ Each directory has a `bench.py` that reproduces the comparison numbers in its do
 | `pan2/build_workflow.py` | PAN2 / FastPAN2: world-state caption (+ start image) → video | 1248x704, 5 s | 37 s (full PAN2 376 s) | [doc](pan2/pan2.md) |
 | `wan-animate-2/build_workflow.py` | character + driving video → motion transfer | driver length | 91 s | [doc](wan-animate-2/wan_animate_2.md) |
 | `3d/build_workflow.py` `direct3d_v3()` | Direct3D-V3: Pixal3D mesh + clay render → refined geometry | GLB | 52–205 s | [doc](3d/3d.md#direct3d-v3-mesh-refinement-native-comfyui-0480) |
+| `tatami/build_workflow.py` | Comfy Tatami: texture → basecolor / normal / height / roughness / AO (seamless), and text → texture → maps (ComfyUI 0.49) | 5 × 2048² PNG | 21 s (+ 5 s H3-Image texture) | [doc](tatami/tatami.md) |
+| `pfp/render.py` | profile-picture collection: 800 characters x 4 styles, by 12 text-to-image configurations | 3,200 x 1024² | 1 h 19 min on both GPUs (0.9–10.6 s each) | [doc](pfp/pfp.md) |
 
 ## Quick start
 
