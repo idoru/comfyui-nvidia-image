@@ -86,6 +86,9 @@ table.summary { border-collapse:collapse; margin:0 0 24px; background:var(--card
 """
 
 
+
+PFP_CARD = None  # set by gen_pfp.py, which builds the profile-pics page
+
 def nav(path):
     return '<nav class="site">%s</nav>' % "".join(
         '<a href="%s"%s>%s</a>' % (h, ' aria-current="page"' if h == path else "", html.escape(t)) for h, t in NAV)
@@ -1246,7 +1249,7 @@ def index(ph, m048=()):
                               "m048/v/wan_distill_suit_man.mp4"]),
     }
     cards = [(h,) + new[h] for h in ("tatami.html", "ideogram46.html", "ming.html", "birefnet.html", "pan2.html", "wananimate2.html") if h in m048] + cards
-    if "pfp.html" in m048:
+    if "pfp.html" in m048 and PFP_CARD:
         cards.insert(0, PFP_CARD)
     body = ('<h1>New Models on RTX PRO 6000 Blackwell</h1><p class="lede">%s</p><div class="cards">%s</div>'
             '<section><h2>How to read these pages</h2>%s</section><section><h2>Setup</h2>%s</section>'

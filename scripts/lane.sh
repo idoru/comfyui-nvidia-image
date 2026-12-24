@@ -1,4 +1,5 @@
 # Sourced, not run: host settings for the scripts in this repo.
+# shellcheck shell=bash
 #
 #   . "$REPO/scripts/lane.sh"
 #

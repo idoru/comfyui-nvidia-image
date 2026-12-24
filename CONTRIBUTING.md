@@ -23,6 +23,10 @@ is missing.
 - **Core ComfyUI** is pinned by `ARG COMFYUI_VERSION` in the `Dockerfile`. `patches/` holds unreleased
   upstream PRs that the image applies.
 
+CI (`.github/workflows/checks.yml`) only runs quick checks: hadolint and shellcheck errors, Python
+syntax and undefined names, JSON, the compose file, and `smoke.py --list`. It does not build the
+image, which is too big for hosted runners, so the steps below are on you.
+
 Before sending a change: build it (`make smXX`), start it (`make up`), and run `make validate`. If you
 can spare the GPU time, also run `make smoke`, or the subset your change touches
 (`python3 workflows/smoke.py --only REGEX`). Say in the PR which GPU you tested on.
