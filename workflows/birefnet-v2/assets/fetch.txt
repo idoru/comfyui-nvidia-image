@@ -1,0 +1,4 @@
+# Comfy-Org workflow_templates input (utility_birefnet_v2_remove_background).
+# Fetched into assets/fetched/ by ../lib/fetch_assets.py (run automatically by run.py and smoke.py).
+# sha256  url  [saved as]
+ac14607ca91ab2374b1d4b285af0f16c69b5a7f4fdd637c92c1099a68643e971  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/input/snowboarder_airborne.png

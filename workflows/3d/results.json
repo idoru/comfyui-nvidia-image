@@ -1,0 +1,136 @@
+{
+ "hunyuan3d_2.1": {
+  "status": "success",
+  "exec_s": 21.124,
+  "peak_vram_mib": 17739,
+  "outputs": [],
+  "error": null
+ },
+ "hunyuan3d_2.0": {
+  "status": "success",
+  "exec_s": 14.83,
+  "peak_vram_mib": 12907,
+  "outputs": [],
+  "error": null
+ },
+ "hunyuan3d_2.0_mv": {
+  "status": "success",
+  "exec_s": 18.702,
+  "peak_vram_mib": 11883,
+  "outputs": [],
+  "error": null
+ },
+ "hunyuan3d_2.0_mv_turbo": {
+  "status": "success",
+  "exec_s": 13.674,
+  "peak_vram_mib": 11435,
+  "outputs": [],
+  "error": null
+ },
+ "pixal3d": {
+  "status": "success",
+  "exec_s": 44.482,
+  "peak_vram_mib": 18639,
+  "outputs": [
+   "output/3d/bench/pixal3d_uv_00001_.png",
+   "output/3d/bench/pixal3d_basecolor_00001_.png"
+  ],
+  "error": null
+ },
+ "trellis2": {
+  "status": "success",
+  "exec_s": 45.535,
+  "peak_vram_mib": 18865,
+  "outputs": [
+   "output/3d/bench/trellis2_uv_00001_.png",
+   "output/3d/bench/trellis2_basecolor_00001_.png"
+  ],
+  "error": null
+ },
+ "pixal3d_mv": {
+  "status": "success",
+  "exec_s": 54.311,
+  "peak_vram_mib": 18801,
+  "outputs": [
+   "output/3d/bench/pixal3d_mv_uv_00001_.png",
+   "output/3d/bench/pixal3d_mv_basecolor_00001_.png"
+  ],
+  "error": null
+ },
+ "idol": {
+  "status": "success",
+  "exec_s": 21.268,
+  "peak_vram_mib": 14769,
+  "outputs": [
+   "output/3d/bench/idol_turntable_00001_.mp4"
+  ],
+  "error": null
+ },
+ "triposplat": {
+  "status": "success",
+  "exec_s": 15.665,
+  "peak_vram_mib": 12133,
+  "outputs": [
+   "output/3d/bench/triposplat_turntable_00001_.mp4"
+  ],
+  "error": null
+ },
+ "moge_perspective": {
+  "status": "success",
+  "exec_s": 2.249,
+  "peak_vram_mib": 9573,
+  "outputs": [
+   "output/3d/bench/moge_room_depth_colored_00001_.png",
+   "output/3d/bench/moge_room_normal_opengl_00001_.png"
+  ],
+  "error": null
+ },
+ "moge_panorama": {
+  "status": "success",
+  "exec_s": 7.292,
+  "peak_vram_mib": 12389,
+  "outputs": [],
+  "error": null
+ },
+ "sam3d_body": {
+  "status": "success",
+  "exec_s": 48.077,
+  "peak_vram_mib": 24811,
+  "outputs": [
+   "output/3d/bench/sam3d_body_overlay_00001_.mp4"
+  ],
+  "error": null
+ },
+ "sam3d_body_bvh": {
+  "status": "success",
+  "exec_s": 43.385,
+  "peak_vram_mib": 24715,
+  "outputs": [
+   "output/3d/bench/sam3d_body_overlay_00002_.mp4"
+  ],
+  "error": null
+ },
+ "ultratex": {
+  "status": "success",
+  "exec_s": 89.353,
+  "peak_vram_mib": 35039,
+  "outputs": [
+   "output/3d/bench/ultratex_voxelbake_uv_00001_.png",
+   "output/3d/bench/ultratex_mr_views_00001_.png",
+   "output/3d/bench/ultratex_mr_views_00002_.png",
+   "output/3d/bench/ultratex_mr_views_00003_.png",
+   "output/3d/bench/ultratex_mr_views_00004_.png",
+   "output/3d/bench/ultratex_mr_views_00005_.png",
+   "output/3d/bench/ultratex_mr_views_00006_.png",
+   "output/3d/bench/ultratex_voxelbake_basecolor_00001_.png",
+   "output/3d/bench/ultratex_albedo_views_00001_.png",
+   "output/3d/bench/ultratex_albedo_views_00002_.png",
+   "output/3d/bench/ultratex_albedo_views_00003_.png",
+   "output/3d/bench/ultratex_albedo_views_00004_.png",
+   "output/3d/bench/ultratex_albedo_views_00005_.png",
+   "output/3d/bench/ultratex_albedo_views_00006_.png",
+   "output/3d/bench/ultratex_basecolor_00001_.png"
+  ],
+  "error": null
+ }
+}

@@ -1,0 +1,51 @@
+# Fast checks on every PR. The image itself is too big for hosted runners (they run out of
+# disk and memory partway through), so it is built and tested locally: make sm120, make up,
+# make validate, make smoke.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dockerfile (hadolint, errors only)
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold error - < Dockerfile
+
+      - name: Shell scripts (shellcheck, errors only)
+        run: git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD":/mnt -w /mnt koalaman/shellcheck:v0.10.0 -S error
+
+      - name: Python (syntax errors and undefined names)
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: check --select E9,F63,F7,F82 --output-format github
+
+      - name: JSON files parse
+        run: git ls-files -z '*.json' | xargs -0 -n1 python3 -m json.tool --no-ensure-ascii > /dev/null
+
+      - name: Compose file (one lane and two)
+        run: |
+          docker compose config -q
+          COMPOSE_PROFILES=dual docker compose config -q
+
+      - name: Workflow builders import and every smoke job is defined
+        working-directory: workflows
+        run: python3 smoke.py --list

@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Actions used by .github/workflows/build.yml
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The nvidia/cuda base image in the Dockerfile. Custom nodes (snapshot.json) and the
+  # ComfyUI pin are not covered: use make bump-dry / make bump for those.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

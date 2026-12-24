@@ -1,0 +1,855 @@
+diff --git a/comfy/audio_encoders/whisper.py b/comfy/audio_encoders/whisper.py
+index 77c3c15a..4b46b541 100755
+--- a/comfy/audio_encoders/whisper.py
++++ b/comfy/audio_encoders/whisper.py
+@@ -179,6 +179,19 @@ class WhisperLargeV3(nn.Module):
+         )
+ 
+     def forward(self, audio):
+-        mel = self.feature_extractor(audio)
+-        x, all_x = self.encoder(mel)
++        # 30 s windows; the extra zero sample makes the last window always end in padding (silence)
++        chunks = F.pad(audio, (0, 1)).split(self.feature_extractor.n_samples, dim=-1)
++        if len(chunks) == 1:
++            return self.encoder(self.feature_extractor(audio))
++        x = all_x = None
++        for i, chunk in enumerate(chunks):
++            out, layers = self.encoder(self.feature_extractor(chunk))
++            if x is None:
++                n = out.shape[1]
++                x = out.new_empty(out.shape[0], n * len(chunks), out.shape[2])
++                all_x = tuple(h.new_empty(h.shape[0], n * len(chunks), h.shape[2]) for h in layers)
++            x[:, i * n:(i + 1) * n] = out
++            for dst, h in zip(all_x, layers):
++                dst[:, i * n:(i + 1) * n] = h
++            del out, layers
+         return x, all_x
+diff --git a/comfy/ldm/wan/model_longcat.py b/comfy/ldm/wan/model_longcat.py
+new file mode 100644
+index 00000000..31c5544f
+--- /dev/null
++++ b/comfy/ldm/wan/model_longcat.py
+@@ -0,0 +1,432 @@
++# LongCat-Video-Avatar: https://github.com/meituan-longcat/LongCat-Video
++"""Wan-shaped DiT with per-head qk norm, SwiGLU and adaLN driven by a small time embedding.
++
++Clean condition frames (an image, or the overlap of the previous segment, plus an optional
++identity reference frame in front) run as their own stream at t = 0: they only attend to
++each other and skip the text and audio cross-attention, so their per-block inputs can be
++cached for the whole sampling run while the noisy frames attend to everything.
++"""
++
++import contextlib
++
++import torch
++from torch import nn
++
++import comfy.ldm.common_dit
++import comfy.model_management
++import comfy.model_prefetch
++import comfy.ops
++import comfy.patcher_extension
++import comfy.quant_ops
++from comfy.ldm.flux.math import apply_rope1, rope
++from comfy.ldm.modules.attention import ComfyAttention
++from comfy.ldm.pan2.model import attention, gated_residual, modulated_norm, rms_rope
++from comfy.ldm.qwen_image21.model import PrefixCache
++
++from .model import sinusoidal_embedding_1d
++from .model_animate2 import PoseBranchCache
++from .model_multitalk import MultiTalkAudioProjModel, normalize_and_scale, project_audio_frames
++
++FFN_CHUNK = 8192
++
++
++def rope_1d(pos, dim):
++    return rope(pos.unsqueeze(0), dim, 10000).unsqueeze(2)
++
++
++def speaker_attn_map(q, k_ref, masks, heads, comfy_attention, transformer_options={}):
++    # per mask, the head-averaged attention mass the queries put on its first-frame tokens: one attention call with the normalized masks as values
++    b, s, h, d = q.shape
++    v = masks.new_zeros(b, k_ref.shape[1], h, d)
++    v[..., :masks.shape[0]] = (masks / (masks.sum(dim=1, keepdim=True) + 1e-8)).t().unsqueeze(1)
++    out = attention(q, k_ref, v.flatten(2), heads, comfy_attention, transformer_options)
++    return out.view(b, s, h, d)[0, :, :, :masks.shape[0]].float().mean(dim=1).t()
++
++
++def speaker_positions(attn_map, speakers, audio_tokens, class_range=24, class_interval=4):
++    # speakers 1 and 2 get the ends of a 1D rope range; the background and any further person share one slot, the middle, or 100 once other people are masked
++    back_pos = class_range // 2 if attn_map.shape[0] <= 3 else 100
++    h1 = normalize_and_scale(attn_map[0], (attn_map[0].min(), attn_map[0].max()), (0, class_interval))
++    h2 = normalize_and_scale(attn_map[1], (attn_map[1].min(), attn_map[1].max()), (class_range - class_interval, class_range))
++    back = torch.full_like(h1, back_pos)
++    q_pos = torch.stack([h1, h2, back], dim=1).gather(1, attn_map.argmax(dim=0).clamp(max=2).unsqueeze(1)).squeeze(1)
++    per_speaker = audio_tokens // speakers
++    k_pos = torch.full((audio_tokens,), float(back_pos), device=attn_map.device)
++    k_pos[:per_speaker] = class_interval / 2
++    k_pos[per_speaker:2 * per_speaker] = class_range - class_interval / 2
++    return q_pos, k_pos
++
++
++class LongCatSelfAttention(nn.Module):
++    def __init__(self, dim, num_heads, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.comfy_attention = ComfyAttention()
++        self.num_heads = num_heads
++        self.head_dim = dim // num_heads
++        self.q = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.k = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.v = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.o = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.norm_q = operations.RMSNorm(self.head_dim, eps=1e-6, device=device, dtype=dtype)
++        self.norm_k = operations.RMSNorm(self.head_dim, eps=1e-6, device=device, dtype=dtype)
++
++    def qkv(self, x, pe):
++        b, s = x.shape[:2]
++        q, k = rms_rope(self.q(x).view(b, s, self.num_heads, self.head_dim), self.k(x).view(b, s, self.num_heads, self.head_dim), self.norm_q, self.norm_k, pe)
++        return q, k, self.v(x)
++
++    def kv(self, x, pe):
++        # the single-tensor form of qkv's fused rms_rope, so cached condition frames give the same K as computing them
++        b, s = x.shape[:2]
++        k = self.k(x).view(b, s, self.num_heads, self.head_dim)
++        if comfy.model_management.in_training:
++            return apply_rope1(self.norm_k(k), pe), self.v(x)
++        k_scale, _, k_stream = comfy.ops.cast_bias_weight(self.norm_k, k, offloadable=True)
++        k = comfy.quant_ops.ck.rms_rope1(k, pe, k_scale, self.norm_k.eps)
++        comfy.ops.uncast_bias_weight(self.norm_k, k_scale, None, k_stream)
++        return k, self.v(x)
++
++    def forward_cond(self, x, pe, ref_len, transformer_options={}):
++        # the reference frame and the condition frames each attend only within themselves
++        q, k, v = self.qkv(x, pe)
++        out = torch.cat([attention(q[:, a:b], k[:, a:b], v[:, a:b], self.num_heads, self.comfy_attention, transformer_options)
++                         for a, b in ((0, ref_len), (ref_len, x.shape[1])) if b > a], dim=1)
++        return self.o(out), k, v
++
++    def forward_noise(self, x, pe, k_cond, v_cond, ref_len, ref_mask, speaker_masks, hw, transformer_options={}):
++        q, k, v = self.qkv(x, pe)
++        if k_cond is not None:
++            k = torch.cat([k_cond, k], dim=1)
++            v = torch.cat([v_cond, v], dim=1)
++        attn_map = None
++        if speaker_masks is not None:
++            attn_map = speaker_attn_map(q[:1], k[:1, :hw], speaker_masks, self.num_heads, self.comfy_attention, transformer_options)
++        if ref_mask is None:
++            out = attention(q, k, v, self.num_heads, self.comfy_attention, transformer_options)
++        else:
++            # noisy frames near the reference frame's temporal slot do not see it, against repeated motion
++            a, b = ref_mask
++            parts = ((q[:, :a], k, v), (q[:, a:b], k[:, ref_len:], v[:, ref_len:]), (q[:, b:], k, v))
++            out = torch.cat([attention(qq, kk, vv, self.num_heads, self.comfy_attention, transformer_options) for qq, kk, vv in parts if qq.shape[1] > 0], dim=1)
++        return self.o(out), attn_map
++
++
++class LongCatCrossAttention(nn.Module):
++    def __init__(self, dim, num_heads, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.comfy_attention = ComfyAttention()
++        self.num_heads = num_heads
++        self.q = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.k = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.v = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.o = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.norm_q = operations.RMSNorm(dim // num_heads, eps=1e-6, device=device, dtype=dtype)
++        self.norm_k = operations.RMSNorm(dim // num_heads, eps=1e-6, device=device, dtype=dtype)
++
++    def forward(self, x, context, transformer_options={}):
++        b = x.shape[0]
++        q = self.norm_q(self.q(x).view(b, x.shape[1], self.num_heads, -1))
++        k = self.norm_k(self.k(context).view(b, context.shape[1], self.num_heads, -1))
++        return self.o(attention(q, k, self.v(context), self.num_heads, self.comfy_attention, transformer_options))
++
++
++class LongCatAudioAttention(nn.Module):
++    def __init__(self, dim, audio_dim, num_heads, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.comfy_attention = ComfyAttention()
++        self.num_heads = num_heads
++        self.head_dim = dim // num_heads
++        self.q_linear = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.kv_linear = operations.Linear(audio_dim, 2 * dim, device=device, dtype=dtype)
++        self.proj = operations.Linear(dim, dim, device=device, dtype=dtype)
++        self.q_norm = operations.RMSNorm(self.head_dim, eps=1e-6, device=device, dtype=dtype)
++        self.k_norm = operations.RMSNorm(self.head_dim, eps=1e-6, device=device, dtype=dtype)
++
++    def forward(self, x, audio, frames, speakers, attn_map=None, transformer_options={}):
++        # each frame's tokens attend to that frame's audio tokens, one output per audio token set, the sets share the queries
++        b, n, c = x.shape
++        q = self.q_norm(self.q_linear(x).view(b, n, self.num_heads, self.head_dim))
++        k_pe = None
++        if attn_map is not None:
++            q_pos, k_pos = speaker_positions(attn_map, speakers, audio[0].shape[1])
++            q = apply_rope1(q, rope_1d(q_pos, self.head_dim))
++            k_pe = rope_1d(k_pos, self.head_dim)
++        q = q.reshape(b * frames, n // frames, self.num_heads, self.head_dim)
++        out = []
++        for a in audio:
++            k, v = self.kv_linear(a).view(a.shape[0], a.shape[1], 2, self.num_heads, self.head_dim).unbind(2)
++            k = self.k_norm(k)
++            if k_pe is not None:
++                k = apply_rope1(k, k_pe)
++            out.append(self.proj(attention(q, k, v.flatten(2), self.num_heads, self.comfy_attention, transformer_options).view(b, n, c)))
++        return out
++
++
++class LongCatFeedForward(nn.Module):
++    def __init__(self, dim, hidden_dim, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.w1 = operations.Linear(dim, hidden_dim, bias=False, device=device, dtype=dtype)
++        self.w2 = operations.Linear(hidden_dim, dim, bias=False, device=device, dtype=dtype)
++        self.w3 = operations.Linear(dim, hidden_dim, bias=False, device=device, dtype=dtype)
++
++    def forward(self, x):
++        return self.w2(nn.functional.silu(self.w1(x)).mul_(self.w3(x)))
++
++
++class LongCatBlock(nn.Module):
++    def __init__(self, dim, ffn_dim, num_heads, adaln_dim, audio_dim, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.norm1 = operations.LayerNorm(dim, eps=1e-6, elementwise_affine=False, device=device, dtype=dtype)
++        self.self_attn = LongCatSelfAttention(dim, num_heads, device=device, dtype=dtype, operations=operations)
++        self.norm3 = operations.LayerNorm(dim, eps=1e-6, device=device, dtype=dtype)
++        self.cross_attn = LongCatCrossAttention(dim, num_heads, device=device, dtype=dtype, operations=operations)
++        self.norm2 = operations.LayerNorm(dim, eps=1e-6, elementwise_affine=False, device=device, dtype=dtype)
++        self.ffn = LongCatFeedForward(dim, ffn_dim, device=device, dtype=dtype, operations=operations)
++        self.modulation = nn.Sequential(nn.SiLU(), operations.Linear(adaln_dim, 6 * dim, device=device, dtype=dtype))
++        self.norm_x = operations.LayerNorm(dim, eps=1e-6, device=device, dtype=dtype)
++        self.audio_cross_attn = LongCatAudioAttention(dim, audio_dim, num_heads, device=device, dtype=dtype, operations=operations)
++        self.audio_modulation = nn.Sequential(nn.SiLU(), operations.Linear(adaln_dim, 3 * dim, device=device, dtype=dtype))
++
++    def feed_forward(self, x, shift, scale, gate):
++        if comfy.model_management.in_training:
++            return gated_residual(x, self.ffn(modulated_norm(x, self.norm2, scale, shift)), gate)
++        # token chunks bound the SwiGLU intermediate
++        for chunk in x.split(FFN_CHUNK, dim=1):
++            gated_residual(chunk, self.ffn(modulated_norm(chunk, self.norm2, scale, shift)), gate)
++        return x
++
++    def cond_kv(self, x, mod, pe):
++        return self.self_attn.kv(modulated_norm(x, self.norm1, mod[1], mod[0]), pe)
++
++    def forward_cond(self, x, mod, pe, ref_len, transformer_options={}):
++        shift, scale, gate, shift_mlp, scale_mlp, gate_mlp = mod
++        y, k, v = self.self_attn.forward_cond(modulated_norm(x, self.norm1, scale, shift), pe, ref_len, transformer_options)
++        x = gated_residual(x, y, gate)
++        del y
++        return self.feed_forward(x, shift_mlp, scale_mlp, gate_mlp), k, v
++
++    def forward_noise(self, x, mod, audio_mod, pe, k_cond, v_cond, context, audio, audio_strength, frames, speakers, ref_len, ref_mask, speaker_masks, hw, transformer_options={}):
++        shift, scale, gate, shift_mlp, scale_mlp, gate_mlp = mod
++        y, attn_map = self.self_attn.forward_noise(modulated_norm(x, self.norm1, scale, shift), pe, k_cond, v_cond, ref_len, ref_mask, speaker_masks, hw, transformer_options)
++        x = gated_residual(x, y, gate)
++        del y
++        y = self.cross_attn(self.norm3(x), context, transformer_options)
++        x = x + y if comfy.model_management.in_training else x.add_(y)
++        del y
++        if audio is not None:
++            audio_shift, audio_scale, audio_gate = audio_mod
++            y = [modulated_norm(a, self.norm1, audio_scale, audio_shift) for a in self.audio_cross_attn(self.norm_x(x), audio, frames, speakers, attn_map, transformer_options)]
++            # with the null audio: null + strength * (audio - null)
++            y = y[0] if len(y) == 1 else y[1].lerp_(y[0], audio_strength)
++            x = gated_residual(x, y, audio_gate)
++            del y
++        return self.feed_forward(x, shift_mlp, scale_mlp, gate_mlp)
++
++
++class TimeEmbedding(nn.Module):
++    def __init__(self, freq_dim, dim, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.freq_dim = freq_dim
++        self.mlp = nn.Sequential(operations.Linear(freq_dim, dim, device=device, dtype=dtype), nn.SiLU(), operations.Linear(dim, dim, device=device, dtype=dtype))
++
++    def forward(self, t, dtype):
++        return self.mlp(sinusoidal_embedding_1d(self.freq_dim, t).to(dtype))
++
++
++class Head(nn.Module):
++    def __init__(self, dim, out_dim, adaln_dim, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.norm = operations.LayerNorm(dim, eps=1e-6, elementwise_affine=False, device=device, dtype=dtype)
++        self.head = operations.Linear(dim, out_dim, device=device, dtype=dtype)
++        self.modulation = nn.Sequential(nn.SiLU(), operations.Linear(adaln_dim, 2 * dim, device=device, dtype=dtype))
++
++    def forward(self, x, e):
++        shift, scale = self.modulation(e).chunk(2, dim=-1)
++        return self.head(modulated_norm(x, self.norm, scale, shift))
++
++
++class LongCatVideoModel(nn.Module):
++    def __init__(self, patch_size=(1, 2, 2), in_dim=16, dim=4096, ffn_dim=11008, freq_dim=256, adaln_dim=512, text_dim=4096, out_dim=16, num_heads=32, num_layers=48,
++                 image_model=None, device=None, dtype=None, operations=None):
++        super().__init__()
++        self.dtype = dtype
++        self.patch_size = patch_size
++        self.dim = dim
++        self.num_heads = num_heads
++        self.out_dim = out_dim
++        self.patch_embedding = operations.Conv3d(in_dim, dim, kernel_size=patch_size, stride=patch_size, device=device, dtype=dtype)
++        self.text_embedding = nn.Sequential(operations.Linear(text_dim, dim, device=device, dtype=dtype), nn.GELU(approximate="tanh"), operations.Linear(dim, dim, device=device, dtype=dtype))
++        self.time_embedding = TimeEmbedding(freq_dim, adaln_dim, device=device, dtype=dtype, operations=operations)
++        audio_dim = 768
++        self.blocks = nn.ModuleList([LongCatBlock(dim, ffn_dim, num_heads, adaln_dim, audio_dim, device=device, dtype=dtype, operations=operations) for _ in range(num_layers)])
++        self.head = Head(dim, out_dim * patch_size[0] * patch_size[1] * patch_size[2], adaln_dim, device=device, dtype=dtype, operations=operations)
++        # 5 frame windows of 5 Whisper large-v3 layer groups
++        self.multitalk_audio_proj = MultiTalkAudioProjModel(seq_len=5, seq_len_vf=8, blocks=5, channels=1280, intermediate_dim=512, out_dim=audio_dim,
++                                                            context_tokens=32, device=device, dtype=dtype, operations=operations)
++        self.cond_cache = None
++        self.cache_patcher = None
++
++    def reset_cond_cache(self, patcher):
++        # set per sampling run by the model base, None disables the cache
++        if self.cond_cache is not None:
++            self.cond_cache.free()
++        self.cond_cache = None
++        self.cache_patcher = patcher
++
++    def select_cond_cache(self, key, cache_bytes, device, options):
++        # (cache with the slot for these condition frames selected, whether that slot is filled), or (None, False) to recompute
++        patcher = self.cache_patcher
++        store = options.get("device", "auto")
++        if store == "off":
++            return None, False
++        cache = self.cond_cache
++        if cache is not None and cache.select(key, create=False):
++            return cache, cache.filled(len(self.blocks))
++        dtype = options.get("dtype", "default")
++        cache_bytes //= {"int8": 2, "int4": 4}.get(dtype, 1)
++        if cache is None:
++            if store == "auto":
++                # spare VRAM, then RAM; with dynamic VRAM auto mode gets writable slots from the model base's get_writable_model instead
++                if patcher.get_free_memory(device) > 4 * cache_bytes:
++                    store = device
++                elif comfy.model_management.ensure_pin_budget(cache_bytes, evict_active=False):
++                    store = torch.device("cpu")
++                else:
++                    return None, False
++            else:
++                store = device if store == "gpu" else torch.device("cpu")
++            cache = self.cond_cache = PoseBranchCache(store_device=store, dtype=dtype)
++        if not (patcher.get_free_memory(device) > 2 * cache_bytes if cache.store_device == device else comfy.model_management.ensure_pin_budget(cache_bytes, evict_active=False)):
++            return None, False
++        cache.select(key)
++        return cache, False
++
++    def rope(self, t_ids, h, w, device):
++        ids = torch.stack(torch.meshgrid(t_ids, torch.arange(h, device=device, dtype=torch.float32), torch.arange(w, device=device, dtype=torch.float32), indexing="ij"), dim=-1).reshape(1, -1, 3)
++        d = self.dim // self.num_heads
++        axes = (d - 4 * (d // 6), 2 * (d // 6), 2 * (d // 6))
++        # (1, N, 1, ...) for (B, N, H, D) queries and keys
++        return torch.cat([rope(ids[..., i], a, 10000) for i, a in enumerate(axes)], dim=-3).unsqueeze(2)
++
++    def forward(self, x, timestep, context, transformer_options={}, **kwargs):
++        return comfy.patcher_extension.WrapperExecutor.new_class_executor(
++            self._forward,
++            self,
++            comfy.patcher_extension.get_all_wrappers(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, transformer_options)
++        ).execute(x, timestep, context, transformer_options, **kwargs)
++
++    def _forward(self, x, timestep, context, transformer_options={}, reference_latent=None, cond_latents=None, audio_embed=None, ref_frame_index=10, ref_mask_frame_range=0,
++                 speaker_masks=None, audio_strength=1.0, cond_cache_slots=None, **kwargs):
++        B, _, T, H, W = x.shape
++        dtype, device = x.dtype, x.device
++        transformer_options = transformer_options.copy()
++        x = comfy.ldm.common_dit.pad_to_patch_size(x, self.patch_size)
++        num_cond_latents = 0
++        if cond_latents is not None:
++            # the clean condition frames replace the leading frames of the sampled latent
++            num_cond_latents = cond_latents.shape[2]
++            x = torch.cat([comfy.ldm.common_dit.pad_to_patch_size(cond_latents, self.patch_size), x[:, :, num_cond_latents:]], dim=2)
++        n_ref = 0
++        if reference_latent is not None:
++            n_ref = 1
++            x = torch.cat([comfy.ldm.common_dit.pad_to_patch_size(reference_latent.unsqueeze(2), self.patch_size), x], dim=2)
++        n_cond = n_ref + num_cond_latents
++        t_len, gh, gw = (s // p for s, p in zip(x.shape[2:], self.patch_size))
++        hw = gh * gw
++        n_noise = t_len - n_cond
++        cond_len, ref_len = n_cond * hw, n_ref * hw
++
++        pe = self.rope(torch.tensor([ref_frame_index] * n_ref + list(range(t_len - n_ref)), device=device, dtype=torch.float32), gh, gw, device)
++        pe_cond, pe = pe[:, :cond_len], pe[:, cond_len:]
++
++        # allocated outside the memory compiler region, the blocks update both streams in place
++        tokens = self.patch_embedding(x).flatten(2).transpose(1, 2)
++        x_cond = tokens[:, :cond_len].contiguous()
++        x_noise = tokens[:, cond_len:].contiguous()
++        del tokens
++
++        # upstream rounds the timestep to the model dtype; condition frames are clean, t = 0
++        t = timestep.to(dtype)
++        if n_cond:
++            t = torch.cat([t, t.new_zeros(1)])
++        e = self.time_embedding(t, dtype).unsqueeze(1)
++        e_noise = e[:B]
++
++        # the umT5 encoder zeroes padded tokens, they stay zero after the embedding and are still attended
++        context = self.text_embedding(context).masked_fill_((context == 0).all(dim=-1, keepdim=True), 0)
++
++        audio = None
++        speakers = 0
++        if audio_embed is not None:
++            # [B, speakers, video frames, window, layers, C] -> per noisy latent frame, the speakers' tokens side by side
++            speakers = audio_embed.shape[1]
++            audio = [audio_embed]
++            if audio_strength != 1.0:
++                # zeroed features, upstream's audio guidance null: the strength scales each block's audio residual relative to it
++                audio.append(torch.zeros_like(audio_embed))
++            audio = [project_audio_frames(self.multitalk_audio_proj, a.flatten(0, 1))[:, -n_noise:].unflatten(0, (B, speakers)).transpose(1, 2).flatten(2, 3).flatten(0, 1) for a in audio]
++
++        ref_mask = None
++        if n_ref and ref_mask_frame_range > 0:
++            start = ref_frame_index - ref_mask_frame_range - num_cond_latents
++            end = start + 2 * ref_mask_frame_range + 1
++            if start >= 0 and end <= n_noise:
++                ref_mask = (start * hw, end * hw)
++
++        cache, cached = None, False
++        if n_cond and self.cache_patcher is not None:
++            key = x[:1, :, :n_cond]
++            options = transformer_options.get("longcat_cache", {})
++            if cond_cache_slots is not None and device in cond_cache_slots:
++                # dynamic VRAM's writable slot; a batch mixing different condition frames recomputes them
++                slots = list(dict.fromkeys(cond_cache_slots[device]))
++                if len(slots) == 1:
++                    cache = PrefixCache(slots)
++                    cached = cache.filled(key)
++                    for layer in slots[0]:
++                        layer.read_before_write = cached
++            elif (options.get("device", "auto") in ("cpu", "gpu") or not self.cache_patcher.is_dynamic()) and all(torch.equal(key, x[i:i + 1, :, :n_cond]) for i in range(1, B)):
++                # one cached row serves the whole batch, a batch mixing different condition frames recomputes them
++                cache_bytes = len(self.blocks) * cond_len * self.dim * x.element_size()
++                cache, cached = self.select_cond_cache(key, cache_bytes, device, options)
++        writable = isinstance(cache, PrefixCache)
++
++        transformer_options["total_blocks"] = len(self.blocks)
++        transformer_options["block_type"] = "double"
++        units = [(block, cache.slots[0][i]) for i, block in enumerate(self.blocks)] if writable else list(self.blocks)
++        prefetch_queue = comfy.model_prefetch.make_prefetch_queue(units, device, transformer_options)
++        comfy.model_prefetch.malloc_graph_begin(device)
++        for i, block in enumerate(self.blocks):
++            comfy.model_prefetch.prefetch_queue_pop(prefetch_queue, device, block, dtype, malloc_scope="block")
++            transformer_options["block_index"] = i
++            with cache.layer(i, device, write=not cached) if writable else contextlib.nullcontext():
++                mod = block.modulation(e).chunk(6, dim=-1)
++                audio_mod = None
++                if audio is not None:
++                    audio_mod = block.audio_modulation(e_noise).chunk(3, dim=-1)
++                k_cond = v_cond = None
++                if cached:
++                    x_in = cache.take(i, device, dtype, 1)
++                    if not writable:
++                        cache.prefetch(i + 1, device, dtype)  # queue the next block before the compute it should overlap
++                    # one row of condition frames serves the whole batch
++                    k_cond, v_cond = (t.expand(B, *t.shape[1:]) for t in block.cond_kv(x_in, [m[B:] for m in mod], pe_cond))
++                    del x_in
++                elif n_cond:
++                    if cache is not None:
++                        with comfy.model_prefetch.pause_malloc_graph():
++                            cache.put(i, x_cond[:1])
++                    x_cond, k_cond, v_cond = block.forward_cond(x_cond, [m[B:] for m in mod], pe_cond, ref_len, transformer_options)
++                x_noise = block.forward_noise(x_noise, [m[:B] for m in mod], audio_mod, pe, k_cond, v_cond, context, audio, audio_strength, n_noise, speakers, ref_len, ref_mask,
++                                              speaker_masks, hw, transformer_options)
++                del mod, audio_mod, k_cond, v_cond
++        comfy.model_prefetch.prefetch_queue_pop(prefetch_queue, device, None, malloc_scope="block")
++        comfy.model_prefetch.malloc_graph_end()
++        if writable and not cached:
++            cache.finish(key)
++
++        # LongCat predicts x0 - noise, the reverse of the Wan flow target
++        x_noise = -self.head(x_noise, e_noise)
++        pt, ph, pw = self.patch_size
++        x_noise = x_noise.view(B, n_noise, gh, gw, pt, ph, pw, self.out_dim).permute(0, 7, 1, 4, 2, 5, 3, 6).reshape(B, self.out_dim, n_noise * pt, gh * ph, gw * pw)
++        return nn.functional.pad(x_noise, (0, 0, 0, 0, num_cond_latents * pt, 0))[:, :, :T, :H, :W]
+diff --git a/comfy/ldm/wan/model_multitalk.py b/comfy/ldm/wan/model_multitalk.py
+index 951beb2e..27fe9f6f 100644
+--- a/comfy/ldm/wan/model_multitalk.py
++++ b/comfy/ldm/wan/model_multitalk.py
+@@ -110,9 +110,7 @@ def get_audio_embeds(encoded_audio, audio_start, audio_end):
+     return torch.cat(audio_embs, dim=0)
+ 
+ 
+-def project_audio_features(audio_proj, encoded_audio, audio_start, audio_end):
+-    audio_embs = get_audio_embeds(encoded_audio, audio_start, audio_end)
+-
++def project_audio_frames(audio_proj, audio_embs):
+     first_frame_audio_emb_s = audio_embs[:, :1, ...]
+     latter_frame_audio_emb = audio_embs[:, 1:, ...]
+     latter_frame_audio_emb = rearrange(latter_frame_audio_emb, "b (n_t n) w s c -> b n_t n w s c", n=4)
+@@ -127,7 +125,11 @@ def project_audio_features(audio_proj, encoded_audio, audio_start, audio_end):
+     latter_middle_frame_audio_emb = rearrange(latter_middle_frame_audio_emb, "b n_t n w s c -> b n_t (n w) s c")
+     latter_frame_audio_emb_s = torch.cat([latter_first_frame_audio_emb, latter_middle_frame_audio_emb, latter_last_frame_audio_emb], dim=2)
+ 
+-    audio_emb = audio_proj(first_frame_audio_emb_s, latter_frame_audio_emb_s)
++    return audio_proj(first_frame_audio_emb_s, latter_frame_audio_emb_s)
++
++
++def project_audio_features(audio_proj, encoded_audio, audio_start, audio_end):
++    audio_emb = project_audio_frames(audio_proj, get_audio_embeds(encoded_audio, audio_start, audio_end))
+     audio_emb = torch.cat(audio_emb.split(1), dim=2)
+ 
+     return audio_emb
+diff --git a/comfy/model_base.py b/comfy/model_base.py
+index f44000f5..1faa8b87 100644
+--- a/comfy/model_base.py
++++ b/comfy/model_base.py
+@@ -54,6 +54,7 @@ import comfy.ldm.wan.model_animate2
+ import comfy.ldm.wan.ar_model
+ import comfy.ldm.wan.model_wandancer
+ import comfy.ldm.wan.model_vsr
++import comfy.ldm.wan.model_longcat
+ import comfy.ldm.hunyuan3d.model
+ import comfy.ldm.triposplat.model
+ import comfy.ldm.hidream.model
+@@ -2000,6 +2001,80 @@ class WAN22(WAN21):
+     def scale_latent_inpaint(self, sigma, noise, latent_image, **kwargs):
+         return latent_image
+ 
++class LongCatVideo(WAN21):
++    def __init__(self, model_config, model_type=ModelType.FLOW, device=None):
++        super(WAN21, self).__init__(model_config, model_type, device=device, unet_model=comfy.ldm.wan.model_longcat.LongCatVideoModel)
++
++    @property
++    def current_patcher(self):
++        return self._current_patcher
++
++    @current_patcher.setter
++    def current_patcher(self, patcher):
++        # set by pre_run / cleanup: the condition frame cache lives for one sampling run, off when hooks can repatch weights mid-run
++        self._current_patcher = patcher
++        diffusion_model = getattr(self, "diffusion_model", None)
++        if diffusion_model is not None:
++            diffusion_model.reset_cond_cache(patcher if patcher is not None and len(patcher.hook_patches) == 0 else None)
++
++    def get_writable_model(self, conds, noise_shape, model_options, device):
++        # auto mode with dynamic VRAM: the condition stream's block inputs go in writable slots managed like the weights, one per distinct
++        # set of condition frames; the uncond shares its cond's slot, that stream sees no text or audio
++        options = model_options.get("transformer_options", {}).get("longcat_cache", {})
++        model = self.diffusion_model
++        if options.get("device", "auto") != "auto" or model.cache_patcher is None:
++            return None
++
++        pt, ph, pw = model.patch_size
++        slots, assigned = [], []
++        for conditions in conds.values():
++            for cond in conditions:
++                c = cond["model_conds"]
++                if "cond_latents" not in c:
++                    continue
++                frames = [c["cond_latents"].cond] + ([c["reference_latent"].cond.unsqueeze(2)] if "reference_latent" in c else [])
++                slot = next((s for f, s in slots if len(f) == len(frames) and all(torch.equal(a, b) for a, b in zip(f, frames))), None)
++                if slot is None:
++                    tokens = sum(math.ceil(f.shape[2] / pt) for f in frames) * math.ceil(frames[0].shape[3] / ph) * math.ceil(frames[0].shape[4] / pw)
++                    slot = comfy.ldm.qwen_image21.model.PrefixCacheSlot((1, tokens, model.dim), len(model.blocks), self.get_dtype_inference(), options.get("dtype", "default"))
++                    slots.append((frames, slot))
++                assigned.append((cond, slot))
++        if not slots:
++            return None
++
++        cache = comfy.ldm.qwen_image21.model.KVCacheModel([slot for _, slot in slots])
++        cache_bytes = sum(p.numel() * p.element_size() for p in cache.parameters())
++        if not (self.current_patcher.get_free_memory(device) > 4 * cache_bytes or
++                comfy.model_management.ensure_pin_budget(cache_bytes, evict_active=False)):
++            return None
++
++        for cond, slot in assigned:
++            cond["model_conds"] = c = cond["model_conds"].copy()
++            c.setdefault("cond_cache_slots", comfy.conds.CONDKVCache({})).cond[device] = slot
++        return cache
++
++    def _apply_model(self, x, t, c_concat=None, c_crossattn=None, control=None, transformer_options={}, **kwargs):
++        denoised = super()._apply_model(x, t, c_concat, c_crossattn, control, transformer_options, **kwargs)
++        # condition frames are not sampled: they denoise to the clean latents whatever state a split sampler hands over
++        cond_latents = kwargs.get("cond_latents", None)
++        if cond_latents is not None:
++            denoised[:, :, :cond_latents.shape[2]] = cond_latents.to(denoised)
++        return denoised
++
++    def extra_conds(self, **kwargs):
++        out = super().extra_conds(**kwargs)
++        cond_latents = kwargs.get("cond_latents", None)
++        if cond_latents is not None:
++            out['cond_latents'] = comfy.conds.CONDRegular(self.process_latent_in(cond_latents))
++        audio_embed = kwargs.get("audio_embed", None)
++        if audio_embed is not None:
++            out['audio_embed'] = comfy.conds.CONDRegular(audio_embed)
++        for name in ("ref_frame_index", "ref_mask_frame_range", "speaker_masks", "audio_strength"):
++            value = kwargs.get(name, None)
++            if value is not None:
++                out[name] = comfy.conds.CONDConstant(value)
++        return out
++
+ class Trellis2(BaseModel):
+     def __init__(self, model_config, model_type=ModelType.FLOW, device=None, unet_model=comfy.ldm.trellis2.model.Trellis2):
+         super().__init__(model_config, model_type, device, unet_model)
+diff --git a/comfy/model_detection.py b/comfy/model_detection.py
+index 2c1aead0..32db032a 100644
+--- a/comfy/model_detection.py
++++ b/comfy/model_detection.py
+@@ -749,6 +749,9 @@ def detect_unet_config(state_dict, key_prefix, metadata=None):
+         dit_config["vid_out_norm"] = True
+         return dit_config
+ 
++    if '{}blocks.0.ffn.w1.weight'.format(key_prefix) in state_dict_keys and '{}multitalk_audio_proj.proj1.weight'.format(key_prefix) in state_dict_keys:  # LongCat-Video-Avatar
++        return {"image_model": "longcat_video"}
++
+     if '{}head.modulation'.format(key_prefix) in state_dict_keys:  # Wan 2.1
+         dit_config = {}
+         dit_config["image_model"] = "wan2.1"
+diff --git a/comfy/supported_models.py b/comfy/supported_models.py
+index a0822bf7..74830df7 100644
+--- a/comfy/supported_models.py
++++ b/comfy/supported_models.py
+@@ -1394,6 +1394,20 @@ class WAN21_T2V(supported_models_base.BASE):
+         t5_detect = comfy.text_encoders.sd3_clip.t5_xxl_detect(state_dict, "{}umt5xxl.transformer.".format(pref))
+         return supported_models_base.ClipTarget(comfy.text_encoders.wan.WanT5Tokenizer, comfy.text_encoders.wan.te(**t5_detect))
+ 
++class LongCatVideo(WAN21_T2V):
++    unet_config = {
++        "image_model": "longcat_video",
++    }
++
++    sampling_settings = {
++        "shift": 7.0,
++    }
++
++    supported_inference_dtypes = [torch.bfloat16, torch.float32]
++
++    def get_model(self, state_dict, prefix="", device=None):
++        return model_base.LongCatVideo(self, device=device)
++
+ class WAN21_CausalAR_T2V(WAN21_T2V):
+     unet_config = {
+         "image_model": "wan2.1",
+@@ -2760,6 +2774,7 @@ models = [
+     WAN22_T2V,
+     WAN21_CausalAR_T2V,
+     WAN21_T2V,
++    LongCatVideo,
+     WAN21_I2V,
+     WAN21_FunControl2V,
+     WAN21_Vace,
+diff --git a/comfy_extras/nodes_audio.py b/comfy_extras/nodes_audio.py
+index 5cce09c6..a97d97a4 100644
+--- a/comfy_extras/nodes_audio.py
++++ b/comfy_extras/nodes_audio.py
+@@ -520,6 +520,38 @@ class TrimAudioDuration(IO.ComfyNode):
+     trim = execute  # TODO: remove
+ 
+ 
++class GetAudioDuration(IO.ComfyNode):
++    @classmethod
++    def define_schema(cls):
++        return IO.Schema(
++            node_id="GetAudioDuration",
++            search_aliases=["audio length", "audio info", "sample count"],
++            display_name="Get Audio Duration",
++            description="Returns the duration in seconds, sample count, and sample rate of an audio.",
++            category="audio",
++            inputs=[
++                IO.Audio.Input("audio"),
++            ],
++            outputs=[
++                IO.Float.Output(display_name="duration", tooltip="The duration in seconds."),
++                IO.Int.Output(display_name="samples", tooltip="The number of samples per channel."),
++                IO.Int.Output(display_name="sample_rate"),
++            ],
++            hidden=[IO.Hidden.unique_id],
++        )
++
++    @classmethod
++    def execute(cls, audio) -> IO.NodeOutput:
++        samples = audio["waveform"].shape[-1]
++        sample_rate = audio["sample_rate"]
++        duration = samples / sample_rate
++
++        if cls.hidden.unique_id:
++            PromptServer.instance.send_progress_text(f"duration: {duration:.2f} s, samples: {samples}\n sample rate: {sample_rate}", cls.hidden.unique_id)
++
++        return IO.NodeOutput(duration, samples, sample_rate)
++
++
+ class SplitAudioChannels(IO.ComfyNode):
+     @classmethod
+     def define_schema(cls):
+@@ -923,6 +955,7 @@ class AudioExtension(ComfyExtension):
+             ConditioningStableAudio,
+             RecordAudio,
+             TrimAudioDuration,
++            GetAudioDuration,
+             SplitAudioChannels,
+             JoinAudioChannels,
+             AudioConcat,
+diff --git a/comfy_extras/nodes_wan.py b/comfy_extras/nodes_wan.py
+index 02ec00ad..a9268c4c 100644
+--- a/comfy_extras/nodes_wan.py
++++ b/comfy_extras/nodes_wan.py
+@@ -1512,7 +1512,7 @@ class VSRDecode(io.ComfyNode):
+         return io.NodeOutput(decoded.reshape(-1, *decoded.shape[-3:]))
+ 
+ 
+-from comfy.ldm.wan.model_multitalk import InfiniteTalkOuterSampleWrapper, MultiTalkCrossAttnPatch, MultiTalkGetAttnMapPatch, project_audio_features
++from comfy.ldm.wan.model_multitalk import InfiniteTalkOuterSampleWrapper, MultiTalkCrossAttnPatch, MultiTalkGetAttnMapPatch, get_audio_embeds, project_audio_features
+ class WanInfiniteTalkToVideo(io.ComfyNode):
+     class DCValues(TypedDict):
+         mode: str
+@@ -1677,6 +1677,149 @@ class WanInfiniteTalkToVideo(io.ComfyNode):
+         return io.NodeOutput(model_patched, positive, negative, out_latent, trim_image)
+ 
+ 
++class LongCatAvatarToVideo(io.ComfyNode):
++    class DCValues(TypedDict):
++        mode: str
++        audio_encoder_output_2: io.AudioEncoderOutput.Type
++        audio_encoder_output_3: io.AudioEncoderOutput.Type
++        mask_1: io.Mask.Type
++        mask_2: io.Mask.Type
++        mask_3: io.Mask.Type
++
++    @classmethod
++    def define_schema(cls):
++        def speaker_inputs():
++            return [
++                io.AudioEncoderOutput.Input("audio_encoder_output_2", optional=True),
++                io.Mask.Input("mask_1", optional=True, tooltip="Region of the first speaker. Without any masks the first speaker is the left half of the image, the second the right half."),
++                io.Mask.Input("mask_2", optional=True, tooltip="Region of the second speaker."),
++            ]
++        return io.Schema(
++            node_id="LongCatAvatarToVideo",
++            category="model/conditioning/wan/longcat",
++            inputs=[
++                io.Conditioning.Input("positive"),
++                io.Conditioning.Input("negative"),
++                io.Vae.Input("vae"),
++                io.Int.Input("width", default=832, min=16, max=nodes.MAX_RESOLUTION, step=16),
++                io.Int.Input("height", default=480, min=16, max=nodes.MAX_RESOLUTION, step=16),
++                io.Int.Input("length", default=93, min=1, max=nodes.MAX_RESOLUTION, step=4),
++                io.AudioEncoderOutput.Input("audio_encoder_output_1", tooltip="Whisper large-v3 encoding of the speech, the video runs at 25 fps."),
++                io.DynamicCombo.Input("mode", options=[
++                    io.DynamicCombo.Option("single_speaker", []),
++                    io.DynamicCombo.Option("two_speakers", speaker_inputs()),
++                    io.DynamicCombo.Option("three_speakers", speaker_inputs() + [
++                        io.AudioEncoderOutput.Input("audio_encoder_output_3", optional=True,
++                                                    tooltip="Third person. Upstream uses this slot, shared with the background, for silent bystanders."),
++                        io.Mask.Input("mask_3", optional=True, tooltip="Region of the third person."),
++                    ]),
++                ]),
++                io.Image.Input("start_image", optional=True, tooltip="First frame. When continuing from previous_frames it is the identity reference instead."),
++                io.Image.Input("previous_frames", optional=True, tooltip="Frames to continue from, the last overlap_frames of them are re-encoded as the start of this segment."),
++                io.Int.Input("video_frame_offset", default=0, min=0, max=nodes.MAX_RESOLUTION * 100, step=1,
++                             tooltip="Frame of the full video where this segment starts, it picks the audio window. In a loop: iteration_index * (length - overlap_frames)."),
++                io.Int.Input("overlap_frames", default=13, min=1, max=nodes.MAX_RESOLUTION, step=4, advanced=True),
++                io.Int.Input("ref_frame_index", default=10, min=-1000, max=1000, advanced=True,
++                             tooltip="Temporal slot of the reference frame when continuing. 0 to 24 keeps the identity consistent, values outside (e.g. -10 or 30) reduce repeated motion."),
++                io.Int.Input("ref_mask_frame_range", default=0, min=0, max=100, advanced=True,
++                             tooltip="Latent frames around ref_frame_index that do not attend to the reference frame, against repeated motion. Large values can cause artifacts."),
++                io.Float.Input("audio_strength", default=1.0, min=0.0, max=10.0, step=0.01,
++                               tooltip="Scales the audio's effect on lip and face motion relative to the model's no-audio state, like audio guidance without the extra pass. 1.0 is the trained behavior, 0.0 the no-audio state."),
++            ],
++            outputs=[
++                io.Conditioning.Output(display_name="positive"),
++                io.Conditioning.Output(display_name="negative"),
++                io.Latent.Output(display_name="latent"),
++                io.Int.Output(display_name="trim_image", tooltip="Frames to drop from the start of the decoded segment before appending it to previous_frames."),
++            ],
++        )
++
++    @classmethod
++    def execute(cls, positive, negative, vae, width, height, length, audio_encoder_output_1, mode: DCValues, video_frame_offset, overlap_frames, ref_frame_index, ref_mask_frame_range,
++                start_image=None, previous_frames=None, audio_strength=1.0) -> io.NodeOutput:
++        def encode(images):
++            return vae.encode(comfy.utils.common_upscale(images.movedim(-1, 1), width, height, "bilinear", "center").movedim(1, -1)[:, :, :, :3])
++
++        # the VAE keeps 1 + 4k frames, the audio windows and the re-encoded overlap follow it
++        length = ((length - 1) // 4) * 4 + 1
++        out_latent = {"samples": torch.zeros([1, 16, ((length - 1) // 4) + 1, height // 8, width // 8], device=comfy.model_management.intermediate_device())}
++        # on both passes so they still batch, the zeroed-audio negative is unaffected by it
++        values = {"audio_strength": audio_strength}
++        trim_image = 0
++        cond = None
++        if previous_frames is not None:
++            # the decoded overlap is re-encoded rather than reusing its latents, like upstream 1.5 and 1.6
++            trim_image = ((min(overlap_frames, previous_frames.shape[0]) - 1) // 4) * 4 + 1
++            cond = encode(previous_frames[-trim_image:])
++            if start_image is not None:
++                values.update({"reference_latents": [encode(start_image[:1])], "ref_frame_index": ref_frame_index, "ref_mask_frame_range": ref_mask_frame_range})
++        elif start_image is not None:
++            cond = encode(start_image[:1])
++        if cond is not None:
++            # the model keeps these frames clean itself, so split samplers (DMD then OPSD steps) work without a noise mask
++            values["cond_latents"] = cond
++
++        encoded = []
++        for output in (audio_encoder_output_1, mode.get("audio_encoder_output_2"), mode.get("audio_encoder_output_3")):
++            if output is None:
++                continue
++            # four 8-layer means and the last layer, resampled from 50 Hz to the video's 25 fps; the zero padding of Whisper's last 30 s window
++            # is kept, it encodes the silence upstream appends to the audio for frames past its end
++            layers = torch.stack(output["encoded_audio_all_layers"], dim=2)
++            feats = [layers[:, :, i:i + 8].mean(dim=2) for i in range(0, 32, 8)] + [layers[:, :, 32]]
++            encoded.append(torch.stack([linear_interpolation(f, 50, 25) for f in feats], dim=2)[0])
++        # beyond the encoded windows, and for a shorter speaker's track, the last (silent) frame repeats
++        frames = max([video_frame_offset + length] + [e.shape[0] for e in encoded])
++        encoded = [torch.cat([e, e[-1:].expand(frames - e.shape[0], -1, -1)]) for e in encoded]
++        audio_embed = get_audio_embeds(encoded, video_frame_offset, video_frame_offset + length).unsqueeze(0)
++
++        # upstream's order: speaker 1, speaker 2, the background around them, then any further person; routed only when speakers 1 and 2 have masks
++        people = [mode.get(f"mask_{i}") for i in range(1, 4)]
++        if all(m is None for m in people) and len(encoded) >= 2:
++            # upstream's default without boxes: the left and right halves of the source image, inset by 10%
++            h, w = start_image.shape[1:3] if start_image is not None else (height, width)
++            half = w // 2
++            people = [torch.zeros(1, h, w), torch.zeros(1, h, w)]
++            for i, m in enumerate(people):
++                m[:, int(h * 0.1):int(h * 0.9), i * half + int(half * 0.1):i * half + int(half * 0.9)] = 1
++        if people[0] is not None and people[1] is not None:
++            people = [m for m in people if m is not None]
++            masks = torch.cat([comfy.utils.common_upscale(m[:1].unsqueeze(1), width, height, "nearest-exact", "center") for m in people]).squeeze(1) > 0
++            masks = torch.cat([masks[:2], ~masks[:2].any(dim=0, keepdim=True), masks[2:]]).float()
++            values["speaker_masks"] = (torch.nn.functional.interpolate(masks.unsqueeze(0), size=(height // 16, width // 16), mode="nearest")[0] > 0).flatten(1).float()
++
++        # the unconditional pass gets zeroed audio, as upstream does for its audio guidance
++        positive = node_helpers.conditioning_set_values(positive, {**values, "audio_embed": audio_embed})
++        negative = node_helpers.conditioning_set_values(negative, {**values, "audio_embed": torch.zeros_like(audio_embed)})
++        return io.NodeOutput(positive, negative, out_latent, trim_image)
++
++
++class LongCatCache(io.ComfyNode):
++    @classmethod
++    def define_schema(cls):
++        return io.Schema(
++            node_id="LongCatCache",
++            display_name="LongCat Cache",
++            category="model/conditioning/wan/longcat",
++            description="Sets where the clean condition frames' per-block inputs are cached during sampling, and their precision. Without this node the model uses the auto option.",
++            inputs=[
++                io.Model.Input("model"),
++                io.Combo.Input("device", options=["auto", "gpu", "cpu", "off"], default="auto",
++                               tooltip="auto uses spare VRAM, then RAM. cpu (RAM) is prefetched behind compute. off recomputes the condition frames every step."),
++                io.Combo.Input("dtype", options=["default", "int8", "int4"], default="default",
++                               tooltip="Storage precision. default is lossless, int8 halves the cache and int4 quarters it, convrot is used to retain accuracy."),
++            ],
++            outputs=[io.Model.Output()],
++            is_experimental=True,
++        )
++
++    @classmethod
++    def execute(cls, model, device, dtype) -> io.NodeOutput:
++        m = model.clone()
++        m.model_options["transformer_options"]["longcat_cache"] = {"device": device, "dtype": dtype}
++        return io.NodeOutput(m)
++
++
+ class WanExtension(ComfyExtension):
+     @override
+     async def get_node_list(self) -> list[type[io.ComfyNode]]:
+@@ -1699,6 +1842,8 @@ class WanExtension(ComfyExtension):
+             WanAnimate2Cache,
+             Wan22ImageToVideoLatent,
+             WanInfiniteTalkToVideo,
++            LongCatAvatarToVideo,
++            LongCatCache,
+             RelayVSRConditioning,
+             VSRDecode,
+         ]

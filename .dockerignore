@@ -1,0 +1,10 @@
+# The image only COPYs snapshot.json and patches/; keep the outputs, inputs and
+# caches (tens of GB) out of the build context.
+output*/
+input*/
+user*/
+models/
+triton-cache/
+workflows/
+.git/
+*.log

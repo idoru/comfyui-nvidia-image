@@ -1,0 +1,58 @@
+<div class="no-lightbox" id="pfp">
+<header class="p-top">
+  <div>
+    <h1>Profile pics</h1>
+    <p class="lede">{{N}} avatars: {{IDEAS}} invented characters, each drawn four ways, in {{STYLES}} art styles by {{MODELS}} image models. Click one to try it on.</p>
+  </div>
+  <button type="button" class="p-big" id="p-lucky">Surprise me</button>
+</header>
+
+<div class="p-vibes" id="p-vibes" role="group" aria-label="Mood"></div>
+
+<div class="p-bar">
+  <input type="search" id="p-q" placeholder="Search: frog, witch, sunglasses…" aria-label="Search">
+  <select id="p-col" aria-label="Collection"></select>
+  <select id="p-style" aria-label="Art style"></select>
+  <select id="p-model" aria-label="Model"></select>
+  <div class="p-swatches" id="p-hue" role="group" aria-label="Background colour"></div>
+</div>
+<div class="p-bar p-sub">
+  <span id="p-count" aria-live="polite"></span>
+  <button type="button" id="p-clear" hidden>Clear filters</button>
+  <span class="p-gap"></span>
+  <button type="button" id="p-favs" aria-pressed="false">♥ Shortlist <b>0</b></button>
+  <button type="button" id="p-shuffle">Shuffle</button>
+  <div class="p-seg" id="p-shape" role="group" aria-label="Crop"><button type="button" data-v="slack">Slack</button><button type="button" data-v="circle">Circle</button><button type="button" data-v="square">Square</button></div>
+  <label class="p-size">Size <input type="range" id="p-size" min="56" max="200" step="4"></label>
+</div>
+
+<div class="p-grid" id="p-grid"></div>
+<p class="p-empty" id="p-empty" hidden>Nothing matches all of those filters. Clear one and try again.</p>
+<div id="p-more"></div>
+
+<dialog id="p-dlg" aria-labelledby="p-name">
+  <div class="p-dlg">
+    <div class="p-left">
+      <img id="p-img" class="p-crop" alt="">
+      <div class="p-act">
+        <a class="p-big" id="p-dl" download>Download 512×512</a>
+        <button type="button" id="p-fav"></button>
+      </div>
+    </div>
+    <div class="p-right">
+      <button type="button" class="p-x" id="p-close" aria-label="Close">✕</button>
+      <h2 id="p-name"></h2>
+      <p class="p-meta" id="p-meta"></p>
+      <div class="p-chat" aria-label="Preview in a chat channel">
+        <div class="p-msg"><img class="p-crop p-a" alt=""><div><b>You</b> <time>9:41 AM</time><br>new profile pic, be honest</div></div>
+        <div class="p-msg"><img class="p-crop" id="p-other" alt=""><div><b>Teammate</b> <time>9:42 AM</time><br>ok that is extremely you</div></div>
+        <div class="p-sizes"><img class="p-crop p-a" style="width:72px" alt=""><img class="p-crop p-a" style="width:48px" alt=""><img class="p-crop p-a" style="width:24px" alt=""><img class="p-crop p-a" style="width:20px" alt=""> <span>72, 48, 24 and 20 px</span></div>
+      </div>
+      <h3>The same idea, other takes</h3>
+      <div class="p-sibs" id="p-sibs"></div>
+      <details><summary>Prompt</summary><p id="p-prompt"></p></details>
+      <div class="p-nav"><button type="button" id="p-prev">← Previous</button><button type="button" id="p-next">Next →</button></div>
+    </div>
+  </div>
+</dialog>
+</div>

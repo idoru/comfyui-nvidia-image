@@ -1,0 +1,92 @@
+# ComfyUI: one instance ("lane") per GPU.
+#
+#   cp .env.example .env     # optional: every setting below has a default
+#   mkdir -p models output user triton-cache     # see "host directories" below
+#   docker compose up -d
+#
+# Out of the box this runs a single lane, `comfyui`, on GPU 0 at :8188, with
+# everything under this directory (./models, ./output, ./user, ./triton-cache).
+#
+# Dual lane: set COMPOSE_PROFILES=dual in .env and a second instance,
+# `comfyui-1`, comes up at :8189 on its own GPU. Both lanes share the models
+# directory (to save disk) but each has its own output, input and user
+# directories, so they never overwrite each other's files.
+#
+# Host directories: create every bind-mounted directory before the first `up`.
+# Docker creates a missing one as root, and ComfyUI runs as `ubuntu` (uid 1000)
+# in the container, so it then can't write there. `make dirs` does this.
+#
+# Every ${VAR:-default} below is documented in .env.example.
+
+x-comfyui: &comfyui
+  restart: "unless-stopped"
+  image: ${COMFY_IMAGE:-comfy-skcfi:sm120}
+  ipc: host
+  ulimits:
+    memlock:
+      soft: -1
+      hard: -1
+    stack:
+      soft: 67108864
+      hard: 67108864
+
+services:
+  comfyui:
+    <<: *comfyui
+    ports:
+      - "8188:8188"
+    volumes:
+      - ${COMFY_OUTPUT_DIR:-./output}:/home/ubuntu/ComfyUI/output
+      - ${COMFY_MODELS_DIR:-./models}:/home/ubuntu/ComfyUI/models
+      - ${COMFY_USER_DIR:-./user}:/home/ubuntu/ComfyUI/user
+      # Maps the models directory's per-release dirs onto ComfyUI's categories.
+      - ./extra_model_paths.yaml:/home/ubuntu/ComfyUI/extra_model_paths.yaml:ro
+      # Triton kernel cache (Sol-H3 and other JIT kernels): persisting it skips
+      # recompiling on every container recreate.
+      - ${COMFY_TRITON_CACHE_DIR:-./triton-cache}:/home/ubuntu/.triton/cache
+    environment:
+      # Memory flags depend on the card; e.g. --lowvram on 24 GB cards running
+      # 14B video models. Empty lets ComfyUI pick.
+      COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${COMFY_GPU:-0}']
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -m 3 http://127.0.0.1:8188/system_stats >/dev/null && curl -fsS -m 3 http://127.0.0.1:8188/queue | grep -q 'queue_'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  comfyui-1:
+    <<: *comfyui
+    profiles: [dual]
+    ports:
+      - "8189:8189"
+    volumes:
+      - ${COMFY_OUTPUT_DIR_1:-./output-1}:/home/ubuntu/ComfyUI/output
+      - ${COMFY_INPUT_DIR_1:-./input-1}:/home/ubuntu/ComfyUI/input
+      - ${COMFY_MODELS_DIR:-./models}:/home/ubuntu/ComfyUI/models
+      - ${COMFY_USER_DIR_1:-./user-1}:/home/ubuntu/ComfyUI/user
+      - ./extra_model_paths.yaml:/home/ubuntu/ComfyUI/extra_model_paths.yaml:ro
+      - ${COMFY_TRITON_CACHE_DIR:-./triton-cache}:/home/ubuntu/.triton/cache
+    environment:
+      PORT: 8189
+      COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS_1:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${COMFY_GPU_1:-1}']
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -m 3 http://127.0.0.1:8189/system_stats >/dev/null && curl -fsS -m 3 http://127.0.0.1:8189/queue | grep -q 'queue_'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s

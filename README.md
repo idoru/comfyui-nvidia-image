@@ -1,265 +1,119 @@
 # ComfyUI NVIDIA Docker Image
 
-A production-ready Docker image for [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with NVIDIA GPU support, optimized for various compute capabilities and pre-configured with essential custom nodes.
+A Docker image for [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with recent model families,
+~54 pinned custom nodes and SageAttention 2.2, plus [**verified headless workflows**](workflows/README.md)
+for each model family. Run one ComfyUI instance, or one per GPU.
 
-I got tired setting up ComfyUI again and again on different machines, and also wanted
-a simple way to run several instances on a MultiGPU machine, so I wrote this Dockerfile.
+Developed and measured on RTX PRO 6000 Blackwell (`sm120`, 96 GB); timings in the docs come from there.
 
-It's really only tested on a 2x3090 and a single GH200. If you find it useful and use
-it, I'd love to hear any feedbak you have.
+## What you can do with it
 
-I'm still learning ComfyUI so this image contains mostly the nodes I have used so far,
-so if you have any requests for popular ones, I'm eager to hear and learn about them as
-well as try to add support in the image, so feel free to open an issue.
+| | models |
+|---|---|
+| text / image → video | MiniMax-H3 (t2v, i2v, references), HyperFlow H3 Flash, pi-H3, LTX-2.5 (+ IC-LoRAs: control, outpaint, inpaint, motion tracks), PAN2 |
+| video → video | Wan-Animate-2 motion transfer, LongCat-Video-Avatar talking heads, RelayVSR / SeedVR2 / Kandinsky VSR upscaling, Open-H3-Regenerate-2K |
+| text → image, edits | P-H3-Image, MiniMax-H3-Image, Ideogram 4.6, Ming-Image (incl. RGBA layers) |
+| image tools | SeedVR2, Kandinsky ImageSR, PiD and ESRGAN upscaling; BiRefNet v2 background removal; Comfy Tatami PBR materials |
+| image → 3D | Hunyuan3D, TRELLIS.2 / Pixal3D, Direct3D-V3, UltraTex, TripoSplat |
 
-## Features
+Each family has a builder, a `run.sh` (prompt + seed → output path), a doc with the settings that
+were verified, and a job in the smoke test. See [workflows/README.md](workflows/README.md).
 
-- 🚀 **Multi-GPU Support**: Optimized builds for different NVIDIA compute capabilities
-- 🎨 **Pre-installed Custom Nodes**: Essential ComfyUI extensions ready to use
-- 🔧 **SageAttention 2.2**: Advanced attention mechanism for improved performance  
-- 🐳 **Production Ready**: Based on NVIDIA's official PyTorch container
-- ⚡ **Optimized Performance**: CUDA-optimized builds for maximum efficiency
+## Quick start
 
-## Supported NVIDIA GPUs
+Needs an NVIDIA driver, Docker with Compose, and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/).
 
-This image supports a wide range of NVIDIA GPUs with different compute capabilities:
-
-### Current Generation (2024-2025)
-
-| GPU Model | Architecture | Compute Capability | Docker Tag | Memory |
-|-----------|--------------|-------------------|------------|---------|
-| **RTX 50 Series (Blackwell)** |
-| RTX 5090 | Blackwell | 12.0 | `sm120` | 32GB GDDR7 |
-| RTX 5080 | Blackwell | 12.0 | `sm120` | 16GB GDDR7 |
-| RTX 5070 Ti | Blackwell | 12.0 | `sm120` | 16GB GDDR7 |
-| RTX 5070 | Blackwell | 12.0 | `sm120` | 12GB GDDR7 |
-| **RTX 40 Series (Ada Lovelace)** |
-| RTX 4090 | Ada Lovelace | 8.9 | `sm89` | 24GB GDDR6X |
-| RTX 4080 | Ada Lovelace | 8.9 | `sm89` | 16GB GDDR6X |
-| RTX 4070 Ti | Ada Lovelace | 8.9 | `sm89` | 12GB GDDR6X |
-| RTX 4070 | Ada Lovelace | 8.9 | `sm89` | 12GB GDDR6 |
-| RTX 4060 Ti | Ada Lovelace | 8.9 | `sm89` | 16GB/8GB GDDR6 |
-| RTX 4060 | Ada Lovelace | 8.9 | `sm89` | 8GB GDDR6 |
-| **RTX 30 Series (Ampere)** |
-| RTX 3090 Ti | Ampere | 8.6 | `sm86` | 24GB GDDR6X |
-| RTX 3090 | Ampere | 8.6 | `sm86` | 24GB GDDR6X |
-| RTX 3080 Ti | Ampere | 8.6 | `sm86` | 12GB GDDR6X |
-| RTX 3080 | Ampere | 8.6 | `sm86` | 12GB/10GB GDDR6X |
-| RTX 3070 Ti | Ampere | 8.6 | `sm86` | 8GB GDDR6X |
-| RTX 3070 | Ampere | 8.6 | `sm86` | 8GB GDDR6 |
-| RTX 3060 Ti | Ampere | 8.6 | `sm86` | 8GB GDDR6 |
-| RTX 3060 | Ampere | 8.6 | `sm86` | 12GB/8GB GDDR6 |
-
-### Professional & Data Center GPUs
-
-| GPU Model | Architecture | Compute Capability | Docker Tag | Memory |
-|-----------|--------------|-------------------|------------|---------|
-| **Hopper Architecture** |
-| H200 | Hopper | 9.0 | `sm90` | 141GB HBM3e |
-| H100 SXM5 | Hopper | 9.0 | `sm90` | 80GB HBM3 |
-| H100 PCIe | Hopper | 9.0 | `sm90` | 80GB HBM3 |
-| GH200 | Hopper | 9.0 | `sm90` | 96GB HBM3 |
-| **Ampere Data Center** |
-| A100 SXM4 | Ampere | 8.0 | `sm80` | 80GB/40GB HBM2e |
-| A100 PCIe | Ampere | 8.0 | `sm80` | 80GB/40GB HBM2e |
-| A800 | Ampere | 8.0 | `sm80` | 80GB/40GB HBM2e |
-| **Ada Lovelace Professional** |
-| RTX 6000 Ada | Ada Lovelace | 8.9 | `sm89` | 48GB GDDR6 |
-| RTX 5000 Ada | Ada Lovelace | 8.9 | `sm89` | 32GB GDDR6 |
-| RTX 4500 Ada | Ada Lovelace | 8.9 | `sm89` | 24GB GDDR6 |
-| RTX 4000 Ada | Ada Lovelace | 8.9 | `sm89` | 20GB GDDR6 |
-| L40 | Ada Lovelace | 8.9 | `sm89` | 48GB GDDR6 |
-| L4 | Ada Lovelace | 8.9 | `sm89` | 24GB GDDR6 |
-| **Ampere Professional** |
-| RTX A6000 | Ampere | 8.6 | `sm86` | 48GB GDDR6 |
-| RTX A5000 | Ampere | 8.6 | `sm86` | 24GB GDDR6 |
-| RTX A4000 | Ampere | 8.6 | `sm86` | 16GB GDDR6 |
-| RTX A2000 | Ampere | 8.6 | `sm86` | 12GB GDDR6 |
-| A40 | Ampere | 8.6 | `sm86` | 48GB GDDR6 |
-
-### Legacy GPUs (Still Supported)
-
-| GPU Model | Architecture | Compute Capability | Docker Tag | Notes |
-|-----------|--------------|-------------------|------------|-------|
-| **Turing** |
-| RTX 2080 Ti | Turing | 7.5 | Not supported | Legacy |
-| RTX 2080 | Turing | 7.5 | Not supported | Legacy |
-| RTX 2070 | Turing | 7.5 | Not supported | Legacy |
-| RTX 2060 | Turing | 7.5 | Not supported | Legacy |
-| **Volta** |
-| Tesla V100 | Volta | 7.0 | Not supported | Legacy |
-| Titan V | Volta | 7.0 | Not supported | Legacy |
-
-## Quick Start
-
-### 0. Clone this repo and update submodules for custom nodes
-```
+```bash
 git clone https://github.com/idoru/comfyui-nvidia-image.git
 cd comfyui-nvidia-image
-git submodule update --init
+
+make sm120                 # build the image (make help lists other targets)
+cp .env.example .env       # optional: every setting has a default
+make up                    # ComfyUI on http://localhost:8188
+
+make models ARGS=--dry-run              # what would be downloaded, and the disk space
+make models ARGS="--only ltx25,h3"      # or everything: make models
+make validate                           # check every workflow against the server; runs nothing
+make smoke                              # run every workflow once (about an hour)
 ```
-### 1. Choose Your GPU's Docker Tag
 
-Find your GPU in the compatibility table above and note the corresponding Docker tag (e.g., `sm86` for RTX 3090, `sm89` for RTX 4090, `sm120` for RTX 5090).
+`make validate` reports exactly which node or model file is missing for which workflow.
+Gated Hugging Face repos need `hf auth login` (or `HF_TOKEN`) first.
 
-### 2. Build the Image
+Then generate something:
 
 ```bash
-# For RTX 3090 (Compute Capability 8.6)
-make sm86
-
-# For RTX 4090 (Compute Capability 8.9) 
-make sm89
-
-# For RTX 5090 (Compute Capability 12.0)
-make sm120
-
-# Build all supported versions
-make all
+cd workflows/minimax-h3
+./run.sh "A wide shot of a calm ocean wave rolling onto a sandy beach. Sound of surf." 111111
 ```
 
-### 3. Run with Docker Compose
-
-```bash
-# Edit docker-compose.yaml to use your GPU's tag and right number of instances with unique ports
-docker-compose up
-```
-
-### 4. Run Manually
-
-```bash
-docker run --gpus all --ipc=host \
-  --ulimit memlock=-1 --ulimit stack=67108864 \
-  -p 8188:8188 \
-  -v ./models:/home/ubuntu/ComfyUI/models \
-  -v ./output:/home/ubuntu/ComfyUI/output \
-  comfy-skcfi:sm86
-```
-
-## Build Arguments
-
-- `COMPUTE_CAPABILITY`: Target compute capability (default: 9.0)
-
-Example:
-```bash
-docker build --build-arg COMPUTE_CAPABILITY=8.6 -t comfy-skcfi:sm86 .
-```
-
-## Included Custom Nodes
-
-The image comes pre-configured with essential ComfyUI custom nodes:
-
-- **ComfyUI-Manager**: Node manager and installer
-- **ComfyUI-Advanced-ControlNet**: Advanced ControlNet implementations
-- **ComfyUI-Image-Saver**: Enhanced image saving capabilities
-- **ComfyUI-Impact-Pack**: Detailing and enhancement tools
-- **ComfyUI-KJNodes**: Various utility nodes
-- **ComfyUI-VideoHelperSuite**: Video processing tools
-- **comfyui-essentials**: Essential utility nodes
-- And many more...
-
-See the `custom_nodes/` directory for the complete list. Open an issue or PR
-if you would like to see a popular custom node.
+[AGENTS.md](AGENTS.md) is the same setup as a step-by-step checklist with a check after each step.
 
 ## Configuration
 
-### Environment Variables
+Host settings live in `.env` (git-ignored, documented in [`.env.example`](.env.example)). Compose,
+the model downloader and the workflow scripts all read it.
 
-- `PORT`: Server port (default: 8188)
-- `PYTORCH_CUDA_ALLOC_CONF`: CUDA memory allocation (default: expandable_segments:True)
-- `CUDA_VISIBLE_DEVICES`: Control GPU visibility
+| setting | default | |
+|---|---|---|
+| `COMFY_IMAGE` | `comfy-skcfi:sm120` | image to run |
+| `COMFY_MODELS_DIR` | `./models` | models directory, e.g. on a big disk |
+| `COMFY_MODELS_MOUNT` | (unset) | downloads refuse to run unless this mountpoint is mounted |
+| `COMFY_GPU` / `COMFY_GPU_1` | `0` / `1` | GPU of lane 0 / lane 1 |
+| `COMFY_OUTPUT_DIR`, `COMFY_USER_DIR` | `./output`, `./user` | lane 0's directories |
+| `COMFY_OUTPUT_DIR_1`, `COMFY_INPUT_DIR_1`, `COMFY_USER_DIR_1` | `./output-1`, `./input-1`, `./user-1` | lane 1's |
+| `COMFY_EXTRA_ARGS` / `COMFY_EXTRA_ARGS_1` | empty | extra ComfyUI flags per lane, e.g. `--lowvram` |
+| `COMPOSE_PROFILES` | (unset) | `dual` starts lane 1 |
 
-### Runtime Flags
+Ports and extra mounts go in a `compose.override.yaml` (git-ignored, merged automatically).
 
-The container starts ComfyUI with optimized flags:
-- `--fast`: Enable fast mode
-- `--use-sage-attention`: Use SageAttention 2.2 for improved performance
-- `--listen 0.0.0.0`: Listen on all interfaces
-- `--port ${PORT}`: Use configured port
+### Two GPUs
 
-## Multi-GPU Setup
+Lane 0 is `:8188`, lane 1 is `:8189`. They share the models directory and nothing else. Workflow
+scripts pick a lane with `LANE=0|1`.
 
-Use the provided `docker-compose.yaml` for multi-GPU setups to share model directory for disk space.
+```bash
+# .env: two cards, models on a separate disk
+COMPOSE_PROFILES=dual
+COMFY_MODELS_DIR=/mnt/bulk/comfy-models
+COMFY_MODELS_MOUNT=/mnt/bulk
+```
 
-## Performance Optimization
+Host RAM, not VRAM, is usually the limit when switching between large model families: call
+ComfyUI's `POST /free` with `{"unload_models": true, "free_memory": true}` between them.
 
-### Memory Settings
+### Models
 
-The container is configured with NVIDIA's recommended settings:
-- `--ipc=host`: Shared memory optimization
-- `--ulimit memlock=-1`: Unlimited locked memory
-- `--ulimit stack=67108864`: Optimized stack size
+`scripts/fetch_models.sh` (`make models`) downloads into one directory per release (`ltx-2.5/`,
+`pan2/`, ...); [`extra_model_paths.yaml`](extra_model_paths.yaml) maps those onto ComfyUI's
+categories.
 
-### CUDA Optimization
+### SageAttention
 
-- **SageAttention 2.2**: Compiled for your specific compute capability
-- **PyTorch**: Official NVIDIA container with optimized PyTorch build
-- **Expandable Segments**: Efficient CUDA memory management
+Compiled in but not enabled globally, because it makes some nodes output black images. Turn it on
+per workflow with an attention node, or for everything with `COMFY_EXTRA_ARGS=--use-sage-attention`.
 
-## Troubleshooting
+## Without Compose
 
-### Common Issues
+```bash
+mkdir -p models output user
+docker run --gpus '"device=0"' --ipc=host \
+  --ulimit memlock=-1 --ulimit stack=67108864 -p 8188:8188 \
+  -v ./models:/home/ubuntu/ComfyUI/models \
+  -v ./output:/home/ubuntu/ComfyUI/output \
+  -v ./user:/home/ubuntu/ComfyUI/user \
+  -v ./extra_model_paths.yaml:/home/ubuntu/ComfyUI/extra_model_paths.yaml:ro \
+  comfy-skcfi:sm120
+```
 
-1. **GPU Not Detected**
-   - Ensure NVIDIA drivers are installed on host
-   - Verify `nvidia-container-toolkit` is installed
-   - Check `docker run --gpus all nvidia/cuda:11.8-base-ubuntu20.04 nvidia-smi`
-
-2. **Out of Memory Errors**
-   - Reduce batch size in ComfyUI
-   - Enable model offloading to CPU
-   - Use lower precision models
-
-3. **Slow Performance**
-   - Verify correct compute capability tag
-   - Check GPU utilization with `nvidia-smi`
-   - Ensure sufficient system RAM
-
-### Build Issues
-
-If custom node installation fails:
-- Check `custom-node-install-receipt.txt` in the container
-- Some nodes may require additional dependencies
-
-## Architecture Details
-
-### Base Container
-
-- **Base**: `nvcr.io/nvidia/pytorch:25.06-py3`
-- **CUDA Version**: Compatible with latest NVIDIA drivers
-- **PyTorch**: Optimized NVIDIA build with CUDA support
-
-### Build Process
-
-1. **Base Setup**: Install system dependencies
-2. **TorchAudio**: Build from source with CUDA support  
-3. **ComfyUI**: Install core application and dependencies
-4. **SageAttention**: Compile for target compute capability
-5. **Custom Nodes**: Install and configure extensions
-6. **SAM2**: Build Segment Anything 2 from source
+ComfyUI runs as uid 1000 in the container; `chown 1000:1000` the mounted directories if needed.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on contributing to this project.
+Custom nodes are pinned in `snapshot.json`, ComfyUI by `COMFYUI_VERSION` in the `Dockerfile`. How to
+add nodes, bump pins and add workflows: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-This Docker configuration is provided under the MIT License. Individual components may have their own licenses:
-
-- ComfyUI: GPL-3.0 License
-- Custom nodes: Various licenses (see individual node directories)
-- NVIDIA containers: NVIDIA Deep Learning Container License
-
-## Support
-
-For issues related to:
-- **ComfyUI**: Visit the [ComfyUI repository](https://github.com/comfyanonymous/ComfyUI)
-- **Custom Nodes**: Check individual node repositories
-- **Docker Image**: Open an issue in this repository
-
-## References
-
-- [NVIDIA PyTorch Container](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/pytorch)
-- [NVIDIA Deep Learning Framework Support Matrix](https://docs.nvidia.com/deeplearning/frameworks/support-matrix/index.html)  
-- [CUDA GPU Compute Capabilities](https://developer.nvidia.com/cuda-gpus)
-- [SM Architecture Matching Guide](https://arnon.dk/matching-sm-architectures-arch-and-gencode-for-various-nvidia-cards/)
+MIT for this repository. ComfyUI is GPL-3.0; custom nodes and the NVIDIA base images carry their own licenses.

@@ -1,0 +1,11 @@
+# Ming-Image model-card samples (github.com/inclusionAI/Ming-Image, MIT).
+# Fetched into assets/fetched/ by ../lib/fetch_assets.py (run automatically by run.py and smoke.py).
+# sha256  url  [saved as]
+be43b60d6472189242a607883756cf3cf72eeb92364c1a5f8dbe33e2f7d1e9ef  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/christmas_poster_input.png  ming_christmas_poster_input.png
+42ef3b6525964d3b6c909db7c799a9d3b16597e1f2d288cf5e63773fb4a7d543  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/christmas_poster_prompt.txt  ming_christmas_poster_prompt.txt
+6f78950e8f09ca946f131d532110e845fcf1f6e7687496486a1665d057a16e81  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/bbox_input.png  ming_bbox_input.png
+731bf58bd5225e70b52a55ddb30f0cce24d03a56608e4a7eaba83a2b759f994b  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/bbox_prompt.txt  ming_bbox_prompt.txt
+0e4bf42e07a91509a5c658ba1e1d28819654e167f2ae292d211a35c802e094ad  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/rigging_input.png  ming_rigging_input.png
+93304ca5f6bd664511d8b84a50a94e3cb374fdc94fa5ec4a342ece4757b45c58  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/rigging_prompt.txt  ming_rigging_prompt.txt
+387468da6db92aeb773e1776434a5c9b723de7d2f059e3304f4de3a9c862eaf6  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/t2i_four_seasons_cabin_prompt.json  ming_t2i_four_seasons_cabin_prompt.json
+5b9ee7fded569f5fae28c11c140bc9c932682bf698b7296663afb4308d5aa6dd  https://raw.githubusercontent.com/inclusionAI/Ming-Image/041945f5c36d20cbf0fc6debc0a810a747e19644/assets/layer_samples/christmas_poster_decomposition.webp  ming_christmas_poster_decomposition.webp
