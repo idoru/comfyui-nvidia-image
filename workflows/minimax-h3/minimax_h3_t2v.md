@@ -56,6 +56,8 @@ To submit the JSON directly, `POST` it to `/prompt` as `{"prompt": <json>}`.
 | 864x480, 124f, 20 steps | 62–77 s | ~41–42 GiB |
 | 864x480, 243f (10 s), 20 steps | 182 s | 43.9 GiB |
 | 1344x768, 124f, 20 steps | 260 s | 44.9 GiB |
+| 864x480, 124f, 40 / 50 steps | 121 s / 150 s | no higher than at 20 steps |
+| 1344x768, 124f, 40 / 50 steps | 485 s / 603 s | no higher than at 20 steps |
 
 Time scales roughly linearly with pixels and with frame count. **VRAM barely moves — wall-clock is
 the binding constraint, not memory.**
@@ -72,7 +74,7 @@ Ordered by impact.
 | **`seed`** | `15` (`noise_seed`) | — | Large variance in composition *and in how much motion you get*. Cheapest knob — sample several before touching anything else. |
 | **`width`/`height`** | `104` | 864x480 | Native canvas is a **768 px short edge, capped at 1344x768, multiples of 32**. Ladder: 0.4 MP→864x480, 0.6→1056x608, 0.8→1216x672, 0.98→**1344x768 (native cap)**. Beyond ~1 MP you are extrapolating. |
 | **`length`** | `104` | 124 | **Must satisfy `length % 17 == 5`** — 39, 56, 124, 175, 243, 362. The API enforces `step: 17`, min 5, max 3600. Trained range is ~124–362 (≈5 s to ≈15 s at 24 fps). Use `--seconds` and let the script snap it. |
-| **`steps`** | `9` (`BasicScheduler`) | 20 | Linear time cost. 4-step previews produce valid (rougher) clips — use them for prompt iteration. |
+| **`steps`** | `9` (`BasicScheduler`) | 20 | Linear time cost. 4-step previews produce valid (rougher) clips — use them for prompt iteration. 40/50 steps (measured on all `h3prec` scenes, `bench_precision.py --steps 40,50`) re-block some shots and sharpen fine detail slightly, but fix no visible 20-step defect. |
 | `sampler_name` | `17` | `res_multistep` | The template's choice. Deviate deliberately. |
 | `scheduler` | `9` | `simple` | `sgm_uniform`, `karras`, `beta`, … |
 | `denoise` | `9` | 1.0 | Leave at 1.0 for pure t2v. |
