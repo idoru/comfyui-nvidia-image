@@ -3,7 +3,7 @@
 # (hf_xet): LTX-2.5 (+ the IC-LoRAs), MiniMax-H3, ComfyUI's native Hunyuan3D, TRELLIS.2 (+Pixal3D, MoGe), YuE2,
 # P-H3-Image, RelayVSR, Kandinsky 6 VSR / ImageSR 2.0, Krea-2, LongCat-Video-Avatar, SeedVR2, PiD, SAM 3D Body,
 # UltraTex, TripoSplat, Ideogram 4.6, BiRefNet v2, PAN2, Direct3D-V3, Ming-Image
-# and Wan-Animate-2 nodes, plus the HyperFlow H3 Flash GGUFs and pi-H3
+# Wan-Animate-2 and Comfy Tatami nodes, plus the HyperFlow H3 Flash GGUFs and pi-H3
 # adapters (custom nodes).
 #
 # Usage:
@@ -16,7 +16,7 @@
 #   --only      limit to groups: ltx25, h3, wanvae, hunyuan3d, trellis2, yue2, hyperflow, pih3, regen2k, regen2kic,
 #               ph3image, h3image, relayvsr, krea2, longcat, seedvr2, pid,
 #               esrgan, moge, sam3dbody, ultratex, triposplat, k6vsr, imagesr,
-#               ideogram46, birefnet2, pan2, direct3d3, ming, wananimate2
+#               ideogram46, birefnet2, pan2, direct3d3, ming, wananimate2, tatami
 #
 # Settings (environment, else .env, else the default):
 #   COMFY_MODELS_DIR    models directory, default ./models (relative to the repo);
@@ -187,6 +187,18 @@ wananimate2|base|Comfy-Org/Wan-Animate-2|loras/lightx2v_I2V_14B_480p_cfg_step_di
 wananimate2|base|Comfy-Org/Wan-Animate-2|clip_vision/clip_vision_h.safetensors|wan-animate-2/clip_vision
 wananimate2|base|Comfy-Org/Wan-Animate-2|vae/Wan2_1_VAE_bf16.safetensors|wan-animate-2/vae
 wananimate2|base|Comfy-Org/Wan-Animate-2|text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors|text_encoders
+tatami|base|Comfy-Org/Comfy-Tatami|diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors|tatami/diffusion_models
+tatami|base|Comfy-Org/Comfy-Tatami|loras/comfy_tatami_basecolor.safetensors|tatami/loras
+tatami|base|Comfy-Org/Comfy-Tatami|loras/comfy_tatami_normal.safetensors|tatami/loras
+tatami|base|Comfy-Org/Comfy-Tatami|loras/comfy_tatami_height.safetensors|tatami/loras
+tatami|base|Comfy-Org/Comfy-Tatami|loras/comfy_tatami_roughness.safetensors|tatami/loras
+tatami|base|Comfy-Org/Comfy-Tatami|loras/comfy_tatami_ao.safetensors|tatami/loras
+tatami|base|Comfy-Org/Comfy-Tatami|embeddings/marigold_v2_albedo_conditioning.safetensors|tatami/embeddings
+tatami|base|Comfy-Org/Comfy-Tatami|embeddings/marigold_v2_depth_conditioning.safetensors|tatami/embeddings
+tatami|base|Comfy-Org/Comfy-Tatami|embeddings/marigold_v2_normals_conditioning.safetensors|tatami/embeddings
+tatami|base|Comfy-Org/Comfy-Tatami|vae/marigold_v2_albedo_vae.safetensors|tatami/vae
+tatami|base|Comfy-Org/Comfy-Tatami|vae/marigold_v2_depth_log_stage2_vae.safetensors|tatami/vae
+tatami|base|Comfy-Org/Comfy-Tatami|vae/marigold_v2_normals_vae.safetensors|tatami/vae
 ltx25|base|Lightricks/LTX-2.5|diffusion_models/ltx-2.5-22b-distilled-transformer-bf16.safetensors|ltx-2.5/diffusion_models
 ltx25|base|Lightricks/LTX-2.5|text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors|ltx-2.5/text_encoders
 ltx25|base|Lightricks/LTX-2.5|vae/ltx-2.5-video-vae-bf16.safetensors|ltx-2.5/vae

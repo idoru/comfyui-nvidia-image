@@ -1,0 +1,7 @@
+# Comfy-Org workflow_templates inputs: the image_tatami_i2mat sample (stratified_sandstone) and two
+# other texture inputs from the same repo (a real brick-wall photo, which does not tile, and a fur texture).
+# Fetched into assets/fetched/ by ../lib/fetch_assets.py (run automatically by run.py and smoke.py).
+# sha256  url  [saved as]
+0b537e5b7c731698407dc2ca0187f75d9ffc9ec6d310883f7c11b9fc35a9a5c4  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/95f12929acee07b33f5a2fe67c2d1b810a836e2e/input/stratified_sandstone.png
+b168dc8b9206648799ca8a2741f26f5c85fd863113b73e243a6de16573c127cf  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/95f12929acee07b33f5a2fe67c2d1b810a836e2e/input/patina_brick_wall.jpg
+6e837f6780f1b1e5674eab24f828ac2920e27eb8f9f7ae83583b77d057d7dc78  https://raw.githubusercontent.com/Comfy-Org/workflow_templates/95f12929acee07b33f5a2fe67c2d1b810a836e2e/input/texture_fur.png

@@ -143,3 +143,10 @@ wan-animate-2:
   loras: /home/ubuntu/ComfyUI/models/wan-animate-2/loras
   clip_vision: /home/ubuntu/ComfyUI/models/wan-animate-2/clip_vision
   vae: /home/ubuntu/ComfyUI/models/wan-animate-2/vae
+
+# Comfy Tatami: texture image -> PBR maps (five LoRAs on Qwen-Image-Edit-2509, Marigold v2 VAEs and conditionings).
+tatami:
+  diffusion_models: /home/ubuntu/ComfyUI/models/tatami/diffusion_models
+  loras: /home/ubuntu/ComfyUI/models/tatami/loras
+  embeddings: /home/ubuntu/ComfyUI/models/tatami/embeddings
+  vae: /home/ubuntu/ComfyUI/models/tatami/vae

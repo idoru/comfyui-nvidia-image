@@ -86,6 +86,7 @@ def jobs():
     cap = load("pan2", "captions")
     wan = load("wan-animate-2")
     wan_s = load("wan-animate-2", "suites")
+    tat = load("tatami")
 
     sary = A("minimax-h3", "h3_i2v_sarychev_704x576.png")
     shave_prompt = open(A("ltx-2.5", "make_shave_source.sh")).read().split('PROMPT="', 1)[1].split('"', 1)[0]
@@ -177,6 +178,9 @@ def jobs():
                                                      c.dep("ideogram-4.6/clay_axe", r"clay_axe_\d+_\.png$"),
                                                      stages=(512,), prefix=P("3d/direct3d_axe")),
         deps=["ideogram-4.6/clay_axe"], assets={"ideogram-4.6/clay_axe": A("3d", "ideogram_clay_axe_1024.png")})
+    # -- Comfy Tatami: the image-to-material template on its own sample input, all five maps -------
+    job("tatami/sandstone", lambda c: tat.image_to_material(c.up(F("tatami", "stratified_sandstone.png")),
+                                                            P("tatami/sandstone")))
     return J
 
 

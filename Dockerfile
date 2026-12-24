@@ -95,7 +95,10 @@ RUN cd /home/ubuntu && . /home/ubuntu/venv/bin/activate && \
 #BiRefNet-v2, Direct3D-V3 and the spark-attn method of BlockSparseAttention
 #(which replaces the ComfyUI-Spark-H3 attention node, see below).
 #PAN2, Ming-Image, Pixal3D and Wan-Animate-2 were already native.
-ARG COMFYUI_VERSION=0.48.0
+#0.49.2 adds the seamless-tiling nodes Comfy Tatami's templates need (SeamlessTiling,
+#SeamlessTilingVAE, ImageOffset and ModelSamplingAuraFlow's img_to_img_velocity mode,
+##18431) and carries the P-H3-Image tap fix (#18368), so that patch is dropped.
+ARG COMFYUI_VERSION=0.49.2
 ARG COMFYUI_COMMIT=
 RUN cd /home/ubuntu && . /home/ubuntu/venv/bin/activate && \
   if [ -n "${COMFYUI_COMMIT}" ]; then pin="--version nightly --commit ${COMFYUI_COMMIT}"; \
@@ -179,7 +182,7 @@ RUN case "${COMPUTE_CAPABILITY}" in \
 # node. Drop a patch once its PR is in the pinned release.
 #   comfyui-longcat-avatar-pr17831.patch — LongCat-Video-Avatar 1.6 native
 #   nodes (LongCatAvatarToVideo, LongCatCache, GetAudioDuration):
-#   Comfy-Org/ComfyUI#17831 at e245f09 (still open as of 0.48.0, which it
+#   Comfy-Org/ComfyUI#17831 at e245f09 (still open as of 0.49.2, which it
 #   applies to unchanged). The PAN2 helpers it imports are upstream since 0.46.0.
 ARG COMFYUI_PATCHES="comfyui-longcat-avatar-pr17831.patch"
 COPY --chown=ubuntu:ubuntu patches/ /home/ubuntu/patches/

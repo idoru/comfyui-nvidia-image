@@ -338,7 +338,7 @@ If custom node installation fails:
 
 - **Base**: `nvidia/cuda:13.0.0-devel-ubuntu24.04`; Python 3.13 in a `uv` venv at `/home/ubuntu/venv`
 - **PyTorch**: `cu130` wheels from `download.pytorch.org`, re-pinned after the node installs
-- **ComfyUI**: pinned by `ARG COMFYUI_VERSION` (currently 0.48.0), installed with `comfy-cli`
+- **ComfyUI**: pinned by `ARG COMFYUI_VERSION` (currently 0.49.2), installed with `comfy-cli`
 - **Build**: system deps → venv + torch → SageAttention 2.2 compiled for the target capability →
   SAM2 → ComfyUI → `comfy node restore-snapshot snapshot.json` → fix-ups (torch re-pin,
   `sqlalchemy>=2.0`, post-install steps, upstream node patches)
